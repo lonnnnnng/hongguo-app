@@ -1,0 +1,24 @@
+.gradle/
+.kotlin/
+build/
+app/build/
+local.properties
+*.iml
+.idea/
+keystore.properties
+keystore/
+*.jks
+*.keystore
+
+# long: 本机凭据与采集临时文件不属于可迁移源码，私有仓库也不保存这些内容。
+.DS_Store
+**/.DS_Store
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.pfx
+__pycache__/
+*.pyc
+*.log
