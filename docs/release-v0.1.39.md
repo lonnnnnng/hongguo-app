@@ -37,8 +37,8 @@
 
 执行 `:app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:lintRelease :app:assembleRelease`，77 项单测全部通过，两种 Lint 均 0 错误、195 警告，Debug/Release 构建成功。旧配方测试随已删除实现一并移除。
 
-- Release APK：15,648,140 字节。
-- SHA-256：`e4321c7c60063abc31c2a446696590f690bc5414d4836471bd588ccf3796fb1d`。
+- 全流程验收 APK：15,648,140 字节，SHA-256：`e4321c7c60063abc31c2a446696590f690bc5414d4836471bd588ccf3796fb1d`。
+- 发布前在最终提交后重新生成 APK 的 Git 来源元数据，核对 DEX、资源与 native 库和上述验收包一致；最终分发包的哈希以 Release 中 `SHA256SUMS` 为准。
 - 正式签名证书 SHA-256：`660d706e5c983117554f75a3a540cab5abb905c5f740876314575c754a6a28f6`，与 v0.1.38 相同。
 - 保持 Android API24+、arm64 支持范围；APK 内包含原 profile 和固定来源 BVC2 库，不包含接口配方。
 
