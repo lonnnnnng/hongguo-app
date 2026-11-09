@@ -6,6 +6,8 @@
 
 v0.1.39 支持 ByteVC2 软件解码，与 HEVC 硬解共存；在线播放和本地预取文件使用同一套 MP4 提取器。POCO 真机验收见 [发布记录](docs/release-v0.1.39.md)。
 
+Range/CENC 解密、FFmpegKitNext 和 librempeg 的职责、实现、性能边界及维护注意点见 [媒体链路说明](docs/playback-media-pipeline.md)。
+
 App 已移除在线版本检测和接口配方。接口路径、签名与媒体协议随 APK 维护；设置页显示安装版本，APK 从私有 GitHub Release 手动获取。发布与构建边界见 [docs/releasing.md](docs/releasing.md)，接口、身份和播放验收记录见 [docs/new-api-migration.md](docs/new-api-migration.md)。
 
 ## 构建
