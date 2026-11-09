@@ -11,3 +11,7 @@
 # FFmpegKitNext：协议白名单等字符串常量与 native 桥接类不能被裁剪/改名
 -keep class com.arthenica.ffmpegkit.** { *; }
 -dontwarn com.arthenica.ffmpegkit.**
+
+# long: JNI 入口名称和签名需要保持稳定，Release 也使用同一套软解实现。
+-keep class com.duanju.player.playback.Bvc2Native { *; }
+-keep class com.duanju.player.playback.Bvc2OutputBuffer { *; }

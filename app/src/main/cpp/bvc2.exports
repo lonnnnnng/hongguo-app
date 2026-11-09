@@ -1,0 +1,4 @@
+{
+  global: JNI_OnLoad; Java_com_duanju_player_playback_Bvc2Native_*;
+  local: *;
+};

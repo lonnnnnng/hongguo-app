@@ -205,7 +205,12 @@ class NativeApiClientTest {
         checkFallback("""{"code":0,"data":{"video_model":"invalid-model"}}""")
     }
 
-    private fun checkFallback(primary: String) {
+    @Test fun compatibilityPlaybackRetainsBytevc2OnlyResource() {
+        checkFallback("", "bytevc2")
+        checkFallback("", "bvc2")
+    }
+
+    private fun checkFallback(primary: String, codec: String = "bytevc1") {
         val requests = mutableListOf<URL>()
         val previous = NewApiClient.openConnection
         NewApiClient.openConnection = { url ->
@@ -218,7 +223,7 @@ class NativeApiClientTest {
                 else -> JSONObject().put("code", 0).put("video_info", JSONObject().put("data",
                     JSONObject().put("video_list", JSONObject().put("1080p",
                         JSONObject().put("main_url", "https://cdn.invalid/fallback.mp4")
-                            .put("codec_type", "bytevc1"))))).toString()
+                            .put("codec_type", codec))))).toString()
             }
             FakeConnection(url, payload)
         }

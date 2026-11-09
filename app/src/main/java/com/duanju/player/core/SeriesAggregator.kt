@@ -1,16 +1,6 @@
 package com.duanju.player.core
 
-/**
- * 系列剧（分季）手动聚合。
- *
- * 详情接口不返回任何季/合集字段，同一部剧的每一季都是独立的 series_id。
- * 规则来自 hongguo-ref/docs/API.md §6.7.5：
- *  1. 按标题搜索，用正则剥离「第X季」后缀得到基名；
- *  2. 以基名为 key 聚合；
- *  3. `episode_cnt > 0` 且不是预约剧壳 → 可播，否则视为预约/未上线。
- *
- * 短剧与漫剧属于不同 product line，同名也不算同一季，因此分组键带上类型。
- */
+/** long: 系列关系由接口返回；这里只保留页面数据和季名展示解析，避免按同名标题误合并剧集。 */
 object SeriesAggregator {
 
     // 兼容「第五季」「第六季！」「（第一季）」这几种写法。
@@ -28,16 +18,7 @@ object SeriesAggregator {
     )
     private val UNITS = mapOf('十' to 10, '百' to 100, '千' to 1000)
 
-    /** 一条候选（搜索命中或剧集页里的某一季）。 */
-    data class Hit(
-        val id: String,
-        val title: String,
-        val type: String,
-        val episodes: Int,
-        val cover: String? = null
-    )
-
-    /** 聚合后的一季。 */
+    /** long: 接口关联的一季，保留独立剧 ID 与可播放状态。 */
     data class Season(
         val id: String,
         val title: String,
@@ -74,48 +55,4 @@ object SeriesAggregator {
         return value.takeIf { it > 0 }
     }
 
-    /**
-     * 聚合与 [title] 同名的所有季，按季号升序。
-     *
-     * 先按基名 + 类型分组，再挑「与当前剧同组」的那一组；若搜索结果里没有当前剧，
-     * 退化为季数最多的分组。这样即使上游标题有细微差异也能给出可用结果。
-     */
-    fun aggregate(title: String, type: String?, hits: List<Hit>): List<Season> {
-        val seasons = hits.map { hit ->
-            val base = baseTitle(hit.title)
-            Season(
-                id = hit.id,
-                title = hit.title,
-                baseTitle = base,
-                season = seasonNumber(hit.title),
-                episodes = hit.episodes,
-                type = hit.type,
-                // 预约剧壳的集数为 0，属于「已公布未上线」。
-                playable = hit.episodes > 0 && hit.type != RESERVED_TYPE,
-                cover = hit.cover
-            )
-        }
-        if (seasons.isEmpty()) return emptyList()
-
-        // 先按基名分组（预约剧壳也属于同一部剧，不参与 product line 区分）。
-        val groups = seasons.groupBy { it.baseTitle }
-        val currentBase = baseTitle(title)
-        val group = groups[currentBase]?.takeIf { it.isNotEmpty() }
-            ?: groups.values.maxByOrNull { it.size }
-            ?: return emptyList()
-
-        // 再按 product line 过滤：短剧与漫剧同名也不是同一部剧；预约剧壳跟随可播季。
-        val playableTypes = group.filter { it.type != RESERVED_TYPE }.groupingBy { it.type }.eachCount()
-        val chosenType = type?.takeIf { playableTypes.containsKey(it) }
-            ?: playableTypes.maxByOrNull { it.value }?.key
-        val picked = if (chosenType == null) {
-            group
-        } else {
-            group.filter { it.type == chosenType || it.type == RESERVED_TYPE }
-        }
-        // 同一季号可能既有「基础剧」又有「第一季」，集数多的排在前面。
-        return picked.distinctBy { it.id }.sortedWith(compareBy({ it.season }, { -it.episodes }))
-    }
-
-    const val RESERVED_TYPE = "预约剧壳"
 }

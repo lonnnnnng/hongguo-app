@@ -10,9 +10,25 @@ Range 解密和 Media3 DataSource 代码基于 `hongguo-docs` 中声明的 GPL-3
 
 按用户确认，`app/config/native-api-profile.json` 内置来自私有文档仓库的完整测试
 profile，所有构建默认随包携带，可通过 `-PhongguoApiProfile=...` 整体替换。
-该文件含共享设备关联身份，APK 接收者可读取，仓库保持私有；v0.1.38 发布到私有仓库 Release。
+该文件含共享设备关联身份，APK 接收者可读取，仓库保持私有；v0.1.39 发布到私有仓库 Release。
 不归档请求签名、Cookie、动态媒体地址或内容密钥。身份与验收边界见
 [迁移记录](docs/new-api-migration.md)。
 
 `org.bouncycastle:bcprov-jdk18on:1.79` 按其上游许可随 Gradle 依赖使用，用于
 SM3 摘要实现。
+
+`app/src/main/java/com/duanju/player/playback/mp4/` 来自 AndroidX Media3 1.4.1
+提交 `c35a9d62baec57118ea898e271ac66819399649b` 的 MP4 提取器，保留 Apache-2.0
+版权头；许可见 `licenses/Media3-Apache-2.0.txt`。修改包括独立包名、不稳定 API 声明，
+以及 `bvc2` sample entry 到 `video/x-bytevc2` 的映射；BVC2 包保持原始 NAL 长度前缀。
+
+`libs/bvc2/arm64-v8a/libhongguo_bvc2.so` 静态包含 librempeg
+`e375cbb14fc3ba0ce86703465b441b891270d599` 的 BVC2/VVC 解码、avutil 与像素转换代码。
+来源：https://github.com/librempeg/librempeg 。上游 GPLv3+ 文本及许可说明位于
+`licenses/librempeg/`；本项目 JNI 桥按 GPL-3.0-only 提供。
+构建关闭 AGPL 组件，不打包 ffmpeg 命令行程序。私有 Release 源码归档提供与 APK
+对应的固定版本完整 librempeg 源码、Git revision、NDK 构建入口及安装说明。
+版本、配置和 SHA-256 见
+`libs/bvc2/build-manifest.json`，对应 JNI 源码见 `app/src/main/cpp/`，重建脚本为
+`tools/native/build_bvc2.py`。分发时须同时提供固定版本上游源码、JNI/Java 源码、
+构建脚本及原有许可信息；不能仅提供下载链接代替对应源码交付。

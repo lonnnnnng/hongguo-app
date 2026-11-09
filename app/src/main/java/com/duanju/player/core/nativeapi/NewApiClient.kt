@@ -16,8 +16,8 @@ import org.json.JSONObject
 /**
  * 7.4.2.32 接口客户端。
  *
- * long: 新接口的签名依赖最终 URL 和精确 body 字节，不能复用旧 RecipeHttp 的
- * query-only 签名；这里集中完成 profile 组装、单次序列化、状态码检查和响应解析。
+ * long: 新接口的签名依赖最终 URL 和精确 body 字节；这里集中完成 profile 组装、单次序列化、
+ * 状态码检查和响应解析，避免请求参数与参与签名的字节发生漂移。
  * 所有构建内置完整 profile，各接口使用同一身份，时间戳与签名仍按请求实时生成。
  */
 object NewApiClient {
@@ -311,8 +311,8 @@ object NewApiClient {
         checkCodes(data)
         val rows = data.optJSONObject("video_list") ?: throw ApiException("兼容资源缺少清晰度", ApiException.Kind.STRUCTURE)
         val candidates = rows.keys().asSequence().mapNotNull { key -> rows.optJSONObject(key)?.let { key to it } }
-            .filter { (_, row) -> row.optString("main_url").isNotBlank() &&
-                row.optString("codec_type").lowercase() !in setOf("bytevc2", "bvc2") }
+            // long: BVC2 已由专用软解承接，兼容接口不能继续丢弃唯一可用的视频资源。
+            .filter { (_, row) -> row.optString("main_url").isNotBlank() }
             .map { (key, row) ->
                 val height = listOf("quality_desc", "definition", "height", "vheight", "quality")
                     .asSequence().map { qualityNumber(row.optString(it)) }.firstOrNull { it > 0 }

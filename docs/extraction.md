@@ -1,5 +1,7 @@
 # Android 独立项目迁移记录
 
+> 本文保留 2026-11-08 提取时的基线。后续 v0.1.38 移除在线版本检测，2026-11-09 工作区移除接口配方及其旧请求、签名工具和回归样本；当前分发方式见 [releasing.md](releasing.md)，接口实现见 [new-api-migration.md](new-api-migration.md)。下文的公开渠道和配方文件仅描述迁移当时状态。
+
 - 日期：2026-11-08（北京时间）。
 - 原项目：`lonnnnnng/duanju`，`main` 提交 `027ce570238cf27a8c2c9a61056cc677d42c5ac3`。
 - 新仓库：`lonnnnnng/hongguo-app`，私有，默认分支 `main`。

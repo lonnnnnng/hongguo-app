@@ -45,6 +45,7 @@ import java.util.concurrent.CancellationException
 class PlayerActivity : AppCompatActivity() {
 
     private lateinit var player: ExoPlayer
+    private lateinit var diagnostics: PlaybackDiagnostics
     private lateinit var playerView: PlayerView
     private lateinit var videoContainer: View
     private lateinit var statusView: TextView
@@ -208,7 +209,14 @@ class PlayerActivity : AppCompatActivity() {
 
         setContentView(R.layout.activity_player)
 
-        player = ExoPlayer.Builder(this).build()
+        player = ExoPlayer.Builder(this, com.duanju.player.playback.HongguoRenderersFactory(this)).build()
+        diagnostics = PlaybackDiagnostics(player) {
+            val surface = if (::playerView.isInitialized) playerView.videoSurfaceView else null
+            "foreground=$foreground stageReady=$stageReady loading=${if (::loading.isInitialized) loading.visibility else -1} " +
+                "surface=${surface?.javaClass?.simpleName} size=${surface?.width}x${surface?.height} " +
+                "attached=${surface?.isAttachedToWindow} shown=${surface?.isShown} " +
+                "valid=${(surface as? android.view.SurfaceView)?.holder?.surface?.isValid}"
+        }
         player.setPlaybackSpeed(currentSpeed)
         player.addListener(object : Player.Listener {
             override fun onPlaybackStateChanged(playbackState: Int) {
@@ -248,11 +256,15 @@ class PlayerActivity : AppCompatActivity() {
                 val generation = playGeneration
                 main.post {
                     // long: 首帧可能先于 READY 到达，按媒体身份验真，不能因历史尚未就绪而漏掉唯一首帧。
-                    if (isDestroyed || failureMessage != null || generation != playGeneration || player.currentMediaItem?.mediaId != "$generation:$selectedEpisode") return@post
+                    if (isDestroyed || failureMessage != null || generation != playGeneration || player.currentMediaItem?.mediaId != "$generation:$selectedEpisode") {
+                        if (!isDestroyed) diagnostics.firstFrameDisposition(false, generation)
+                        return@post
+                    }
                     loading.visibility = View.GONE
                     // 真正出画面了，第一行才切到「播放进度」，之前显示的是解析/下载过程。
                     stageReady = true
                     stageNote = ""
+                    diagnostics.firstFrameDisposition(true, generation)
                     if (BuildConfig.DEBUG) android.util.Log.d("PlaybackTrace", "firstFrame episode=$selectedEpisode position=${player.currentPosition}")
                     renderStatus()
                     // long: 当前集先出画面再预取，避免两个媒体请求争抢首次起播带宽。
@@ -376,6 +388,7 @@ class PlayerActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         foreground = true
+        diagnostics.snapshot("resume")
         // long: 首次进入仍允许已发起的首集准备流程启动；后台暂停标记为 false 时，回前台继续保持暂停。
         if (!resumeWhenForeground) player.playWhenReady = false
         if (playback.playingEpisode == selectedEpisode) startPrefetch(selectedEpisode)
@@ -388,6 +401,7 @@ class PlayerActivity : AppCompatActivity() {
         // long: 离开播放页保留用户的暂停意图，下载完成也不能在后台自行发声或连播。
         resumeWhenForeground = false
         player.pause()
+        diagnostics.snapshot("pause")
     }
 
     override fun onDestroy() {
@@ -404,6 +418,7 @@ class PlayerActivity : AppCompatActivity() {
         cancelPrefetch()
         executor.shutdownNow()
         prefetchExecutor.shutdownNow()
+        diagnostics.close()
         player.release()
         relatedCancellation.cancel()
         cacheProtection?.close()
@@ -677,6 +692,7 @@ class PlayerActivity : AppCompatActivity() {
         cacheProtection?.close()
         cacheProtection = VideoCache.protect(episodeCacheFile(episode))
         val generation = playback.select(episode)
+        diagnostics.begin(generation, episode, startMs, AppSettings.prefetchNext(this), autoNext)
         val cancellation = TaskCancellation()
         playCancellation = cancellation
         resumeWhenForeground = true
@@ -713,6 +729,7 @@ class PlayerActivity : AppCompatActivity() {
                 if (!cancellation.isCancelled) {
                     android.util.Log.d("PlayerActivity", "第${episode}集播放失败：${e.message}")
                     postPlayback(episode, generation, cancellation) {
+                        diagnostics.preparationError(e)
                         showPlaybackError("失败：${e.message}")
                     }
                 }
@@ -796,7 +813,13 @@ class PlayerActivity : AppCompatActivity() {
                 val session = remote
                 val factory = if (session != null) androidx.media3.datasource.DataSource.Factory { NativeVideoDataSource(session) }
                     else androidx.media3.datasource.DefaultDataSource.Factory(this)
-                val source = androidx.media3.exoplayer.source.ProgressiveMediaSource.Factory(factory).createMediaSource(item)
+                // long: 本地缓存与 Range 必须同样识别 bvc2，否则预取成功后切集仍会只剩音轨。
+                val extractors = androidx.media3.extractor.ExtractorsFactory {
+                    arrayOf(com.duanju.player.playback.mp4.Mp4Extractor(
+                        androidx.media3.extractor.text.SubtitleParser.Factory.UNSUPPORTED))
+                }
+                val source = androidx.media3.exoplayer.source.ProgressiveMediaSource.Factory(factory, extractors).createMediaSource(item)
+                diagnostics.sourceReady(cacheHit, quality, if (cacheHit) sizeBytes else session?.total ?: 0L)
                 if (BuildConfig.DEBUG) android.util.Log.d("PlaybackTrace", "source=${if (cacheHit) "local" else "range"} episode=$episode bytes=$sizeBytes")
                 pendingSeekMs = startMs
                 player.setMediaSource(source)
@@ -834,7 +857,6 @@ class PlayerActivity : AppCompatActivity() {
                 android.util.Log.d("PlayerActivity", "预取第${next}集失败：${e.message}")
                 // long: 接口层已消耗本轮重试预算；仅临时网络/服务故障延迟再试，永久错误不能循环下载。
                 when (e) {
-                    is DirectClient.DirectException -> e.retryable
                     is NewApiClient.ApiException -> e.kind in setOf(NewApiClient.ApiException.Kind.NETWORK, NewApiClient.ApiException.Kind.EMPTY)
                     is java.io.IOException -> true
                     else -> false

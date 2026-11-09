@@ -1,5 +1,7 @@
 # 安卓客户端：功能、接口与实现
 
+> 本文保留独立提取时的旧实现说明，以下接口、配方和更新检查章节不再描述当前运行行为。当前全部业务请求使用 `core/nativeapi/NewApiClient` 与内置完整 profile；接口配方及其启动刷新、设置入口、旧请求栈已于 2026-11-09 从工作区移除。接口与播放链路见 [新版迁移记录](new-api-migration.md)，分发见 [releasing.md](releasing.md)。历史取证中的原始响应、脚本与配方快照保留原样。
+
 - 目录与分发章节更新于：2026-11-08；独立提取基线为 v0.1.37，早期功能清单始于 v0.1.23
 - 代码位置：`app/`（Kotlin + Media3 + FFmpegKitNext）；独立提取与保留的公开渠道见 [extraction.md](extraction.md)
 - 关联文档：Web 服务端接口见 [android-playback-endpoints.md](android-playback-endpoints.md)；

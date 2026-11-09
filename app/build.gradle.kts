@@ -1,5 +1,6 @@
 import java.io.FileInputStream
 import java.util.Properties
+import java.security.MessageDigest
 import groovy.json.JsonSlurper
 
 plugins {
@@ -38,6 +39,23 @@ val stageNativeApiProfile = tasks.register("stageNativeApiProfile") {
     }
 }
 
+val verifyBvc2Library = tasks.register("verifyBvc2Library") {
+    val manifest = rootProject.file("libs/bvc2/build-manifest.json")
+    val library = rootProject.file("libs/bvc2/arm64-v8a/libhongguo_bvc2.so")
+    val bridge = rootProject.file("app/src/main/cpp/bvc2_jni.cpp")
+    val surface = rootProject.file("app/src/main/cpp/bvc2_surface.h")
+    inputs.files(manifest, library, bridge, surface)
+    doLast {
+        val expected = JsonSlurper().parse(manifest) as Map<*, *>
+        fun hash(file: File) = MessageDigest.getInstance("SHA-256")
+            .digest(file.readBytes()).joinToString("") { "%02x".format(it) }
+        // long: 修改 JNI 后必须重建对应二进制，防止源码与随包解码器发生漂移。
+        check(hash(library) == expected["sha256"] && hash(bridge) == expected["jniSha256"] && hash(surface) == expected["surfaceSha256"]) {
+            "ByteVC2 产物与源码不匹配，请运行 python3 tools/native/build_bvc2.py"
+        }
+    }
+}
+
 val keystoreProperties = Properties()
 val keystorePropsFile = rootProject.file("keystore.properties")
 val hasReleaseKeystore = keystorePropsFile.exists()
@@ -53,8 +71,8 @@ android {
         applicationId = "com.duanju.player"
         minSdk = 24
         targetSdk = 34
-        versionCode = 24
-        versionName = "0.1.38"
+        versionCode = 25
+        versionName = "0.1.39"
     }
 
     buildFeatures {
@@ -109,11 +127,16 @@ android {
 }
 
 android.sourceSets.getByName("main").assets.srcDir(layout.buildDirectory.dir("generated/nativeApiProfile/assets"))
+// long: ByteVC2 与 FFmpegKit 独立链接，普通构建可直接使用固定来源的 arm64 产物。
+android.sourceSets.getByName("main").jniLibs.srcDir(rootProject.file("libs/bvc2"))
 tasks.configureEach {
-    if (name == "preBuild") dependsOn(stageNativeApiProfile)
+    if (name == "preBuild") dependsOn(stageNativeApiProfile, verifyBvc2Library)
 }
 
 dependencies {
+    // long: 固定版 MP4 提取器保留上游空值注解，避免为编译移除源码约束。
+    compileOnly("org.checkerframework:checker-qual:3.13.0")
+    compileOnly("com.google.code.findbugs:jsr305:3.0.2")
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
     implementation("io.coil-kt:coil:2.7.0")
     implementation("androidx.core:core-ktx:1.13.1")
