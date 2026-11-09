@@ -79,7 +79,7 @@ public final class Mp4Extractor implements Extractor, SeekMap {
   /**
    * Flags controlling the behavior of the extractor. Possible flag values are {@link
    * #FLAG_WORKAROUND_IGNORE_EDIT_LISTS}, {@link #FLAG_READ_MOTION_PHOTO_METADATA} and {@link
-   * #FLAG_READ_SEF_DATA}.
+   * #FLAG_READ_SEF_DATA}. Use {@link #FLAG_READ_TRACK_METADATA_ONLY} for cache layout probing.
    */
   @Documented
   @Retention(RetentionPolicy.SOURCE)
@@ -91,7 +91,8 @@ public final class Mp4Extractor implements Extractor, SeekMap {
         FLAG_READ_MOTION_PHOTO_METADATA,
         FLAG_READ_SEF_DATA,
         FLAG_MARK_FIRST_VIDEO_TRACK_WITH_MAIN_ROLE,
-        FLAG_EMIT_RAW_SUBTITLE_DATA
+        FLAG_EMIT_RAW_SUBTITLE_DATA,
+        FLAG_READ_TRACK_METADATA_ONLY
       })
   public @interface Flags {}
 
@@ -120,6 +121,11 @@ public final class Mp4Extractor implements Extractor, SeekMap {
   public static final int FLAG_MARK_FIRST_VIDEO_TRACK_WITH_MAIN_ROLE = 1 << 3;
 
   public static final int FLAG_EMIT_RAW_SUBTITLE_DATA = 1 << 4;
+
+  /** long: 缓存布局只需要轨道格式，停止在样本读取前，避免为宽高探测扫描视频载荷。 */
+  public static final int FLAG_READ_TRACK_METADATA_ONLY = 1 << 5;
+
+  private static final int MAX_METADATA_ATOM_SIZE = 8 * 1024 * 1024;
 
   /**
    * @deprecated Use {@link #newFactory(SubtitleParser.Factory)} instead.
@@ -329,6 +335,9 @@ public final class Mp4Extractor implements Extractor, SeekMap {
           }
           break;
         case STATE_READING_SAMPLE:
+          if ((flags & FLAG_READ_TRACK_METADATA_ONLY) != 0) {
+            return RESULT_END_OF_INPUT;
+          }
           return readSample(input, seekPosition);
         case STATE_READING_SEF:
           return readSefData(input, seekPosition);
@@ -469,6 +478,17 @@ public final class Mp4Extractor implements Extractor, SeekMap {
           "Atom size less than header length (unsupported).");
     }
 
+    if ((flags & FLAG_READ_TRACK_METADATA_ONLY) != 0) {
+      // long: 探测失败可交给播放器兜底，不能让损坏缓存声明超大索引或越界子块拖住切集。
+      long atomStart = input.getPosition() - atomHeaderBytesRead;
+      long limit = containerAtoms.isEmpty() ? input.getLength() : containerAtoms.peek().endPosition;
+      if ((limit != C.LENGTH_UNSET && atomSize > limit - atomStart)
+          || ((shouldParseLeafAtom(atomType) || shouldParseContainerAtom(atomType))
+              && atomSize > MAX_METADATA_ATOM_SIZE)) {
+        throw ParserException.createForUnsupportedContainerFeature("Cache metadata atom exceeds limit");
+      }
+    }
+
     if (shouldParseContainerAtom(atomType)) {
       long endPosition = input.getPosition() + atomSize - atomHeaderBytesRead;
       if (atomSize != atomHeaderBytesRead && atomType == Atom.TYPE_meta) {
@@ -525,7 +545,8 @@ public final class Mp4Extractor implements Extractor, SeekMap {
         fileType = FILE_TYPE_QUICKTIME;
       }
       // We don't need the data. Skip or seek, depending on how large the atom is.
-      if (atomPayloadSize < RELOAD_MINIMUM_SEEK_DISTANCE) {
+      if (atomPayloadSize < RELOAD_MINIMUM_SEEK_DISTANCE
+          && (flags & FLAG_READ_TRACK_METADATA_ONLY) == 0) {
         input.skipFully((int) atomPayloadSize);
       } else {
         positionHolder.position = input.getPosition() + atomPayloadSize;

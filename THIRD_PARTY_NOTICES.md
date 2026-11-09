@@ -10,7 +10,7 @@ Range 解密和 Media3 DataSource 代码基于 `hongguo-docs` 中声明的 GPL-3
 
 按用户确认，`app/config/native-api-profile.json` 内置来自私有文档仓库的完整测试
 profile，所有构建默认随包携带，可通过 `-PhongguoApiProfile=...` 整体替换。
-该文件含共享设备关联身份，APK 接收者可读取，仓库保持私有；v0.1.39 发布到私有仓库 Release。
+该文件含共享设备关联身份，APK 接收者可读取，仓库和 Release 均保持私有。
 不归档请求签名、Cookie、动态媒体地址或内容密钥。身份与验收边界见
 [迁移记录](docs/new-api-migration.md)。
 
@@ -21,6 +21,7 @@ SM3 摘要实现。
 提交 `c35a9d62baec57118ea898e271ac66819399649b` 的 MP4 提取器，保留 Apache-2.0
 版权头；许可见 `licenses/Media3-Apache-2.0.txt`。修改包括独立包名、不稳定 API 声明，
 以及 `bvc2` sample entry 到 `video/x-bytevc2` 的映射；BVC2 包保持原始 NAL 长度前缀。
+缓存尺寸探测增加仅元数据模式、索引大小/边界校验和数据块 seek 跳过，不改变默认样本提取路径。
 
 `libs/bvc2/arm64-v8a/libhongguo_bvc2.so` 静态包含 librempeg
 `e375cbb14fc3ba0ce86703465b441b891270d599` 的 BVC2/VVC 解码、avutil 与像素转换代码。

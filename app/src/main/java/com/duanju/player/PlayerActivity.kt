@@ -35,6 +35,7 @@ import com.duanju.player.core.CacheDownload
 import com.duanju.player.core.nativeapi.NativeRemoteVideo
 import com.duanju.player.core.nativeapi.NativeVideoDataSource
 import com.duanju.player.core.nativeapi.NewApiClient
+import com.duanju.player.playback.CachedVideoSize
 import java.io.File
 import java.io.Closeable
 import java.util.concurrent.Executors
@@ -160,13 +161,13 @@ class PlayerActivity : AppCompatActivity() {
                 renderStatus()
                 main.postDelayed(this, 400)
             } else if (++stageTickCount < 8) {
-                // ffmpeg 还没开始写 .tmp，多看几次；超过 3 秒就停，别空转。
+                // long: 缓存线程可能尚未创建临时文件，短暂等待后停止轮询，避免空转。
                 main.postDelayed(this, 400)
             }
         }
     }
 
-    /** 预取进度轮询：ffmpeg 写 .tmp 期间定期读文件大小算百分比。 */
+    /** long: 缓存线程持续写入临时文件，按实际落盘量更新进度，避免把请求进度误报为完成。 */
     private val prefetchTicker = object : Runnable {
         override fun run() {
             if (prefetchTarget <= 0) return
@@ -276,8 +277,14 @@ class PlayerActivity : AppCompatActivity() {
                 videoWidth = videoSize.width
                 videoHeight = videoSize.height
                 videoRotation = videoSize.unappliedRotationDegrees
-                if (videoWidth > 0 && videoHeight > 0) {
-                    aspectRatio = videoHeight.toFloat() / videoWidth
+                val displaySize = CachedVideoSize.displaySize(
+                    videoWidth,
+                    videoHeight,
+                    videoRotation,
+                    videoSize.pixelWidthHeightRatio
+                )
+                if (displaySize != null) {
+                    aspectRatio = displaySize.second.toFloat() / displaySize.first
                     rememberAspectRatio(aspectRatio)
                 }
                 applyVideoAspect()
@@ -784,7 +791,7 @@ class PlayerActivity : AppCompatActivity() {
                 session.prepare()
             }
             cancellation.check()
-            // long: 媒体探测有磁盘/解码开销，留在准备线程，不能阻塞界面首帧和选集操作。
+            // long: 索引探测仍有磁盘读取开销，留在准备线程，不能阻塞界面首帧和选集操作。
             val size = if (cacheHit) DirectClient.probeSize(outFile) else null
             val sizeBytes = if (cacheHit) outFile.length() else 0L
             if (cacheHit) {

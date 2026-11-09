@@ -71,7 +71,7 @@ def main():
              "-Wl,--exclude-libs,ALL", "-Wl,-z,defs", "-Wl,-z,max-page-size=16384",
              f"-Wl,--version-script={ROOT / 'app/src/main/cpp/bvc2.exports'}", "-o", target], work, log)
         run([tool / "llvm-strip", "--strip-unneeded", target], work, log)
-    # long: JNI仅导出自身入口，不依赖 FFmpegKit 中同名的 avcodec/avutil 动态库。
+    # long: JNI仅导出自身入口，避免通用 libav* 符号进入 App 全局动态符号表。
     symbols = subprocess.check_output([str(tool / "llvm-nm"), "-D", "--defined-only", str(target)], text=True)
     if any(not line.split()[-1].startswith(("JNI_OnLoad", "Java_com_duanju_player_playback_Bvc2Native_"))
            for line in symbols.splitlines() if line.strip()):

@@ -2,8 +2,8 @@
 
 - 作者：long。
 - 更新：2026-11-10，北京时间。
-- 源码基线：v0.1.39 / versionCode 25，提交 `bc35a90c94b45b933697e6618d8207795350c684`。
-- 本文说明当前 Android APK 的实际实现，并区分完整库能力、当前编译能力与待实施方案。
+- 源码版本：v0.1.40 / versionCode 26。
+- v0.1.39 APK 基线提交为 `bc35a90c94b45b933697e6618d8207795350c684`；本文记录 v0.1.40 已发布的 FFmpegKitNext 移除与缓存尺寸探测实现。
 
 ## 1. 先区分容器、编码、加密和解码
 
@@ -30,15 +30,16 @@ HEVC 是 H.265 的名称；ByteVC1 是接口标签，在已测样本中对应 HE
 
 第 47/48/49 集原始 MP4 中均发现加密轨道，需解密；接口和客户端也保留明文资源分支，不能假设所有上游资源永远加密。证据见 [故障定位记录](playback-bytevc2-diagnosis.md)。
 
-## 2. 三部分分别负责什么
+## 2. 主要组件分别负责什么
 
-| 部分 | v0.1.39 实际职责 | 当前不承担的工作 |
+| 部分 | v0.1.39 实际职责 | v0.1.40 实际职责 |
 | --- | --- | --- |
-| App 内 `NativeRemoteVideo` + `NativeMediaCrypto` | Range 下载、密钥派生、支持的 MP4/CENC 索引解析、按范围解密；明文资源直接读取。 | 不解码视频，不转码，不是通用 DRM 引擎。 |
-| FFmpegKitNext 9.0.2 | 仅通过 `FFprobeKit` 读取缓存文件视频宽高，供播放前布局使用。 | 当前生产链路不再调用它下载、解密、转封装或解码播放。 |
-| 从 librempeg 编译的 `libhongguo_bvc2.so` | BVC2 软解、必要的像素格式转换；配套 JNI/EGL 向 Surface 输出画面。 | 当前构建不含网络、MP4 解复用/CENC 解密或 FFmpeg CLI。 |
+| App 内 `NativeRemoteVideo` + `NativeMediaCrypto` | Range 下载、密钥派生、支持的 MP4/CENC 索引解析、按范围解密；明文资源直接读取。 | 保留；不解码视频、不转码。 |
+| FFmpegKitNext 9.0.2 | 仅通过 `FFprobeKit` 读取缓存文件视频宽高，供播放前布局使用。 | 本次移除依赖、调用、本地 AAR/POM 和混淆规则。 |
+| `CachedVideoSize` + 项目 MP4 Extractor | v0.1.39 尚未使用。 | 读取轨道宽高、旋转和像素比例；只解析元数据，不读取或解码样本。 |
+| 从 librempeg 编译的 `libhongguo_bvc2.so` | BVC2 软解、必要的像素格式转换；配套 JNI/EGL 向 Surface 输出画面。 | 保留；不含网络、MP4 解复用/CENC 解密或 FFmpeg CLI。 |
 
-Media3 仍是播放器骨架：管理时钟、音轨、seek、缓冲、倍速和 Renderer。HEVC 继续交给 Android MediaCodec；BVC2 才进入专用软解。这三部分不是完整 App 的所有依赖。
+Media3 仍是播放器骨架：管理时钟、音轨、seek、缓冲、倍速和 Renderer。HEVC 继续交给 Android MediaCodec；BVC2 才进入专用软解。上述组件不是完整 App 的所有依赖。
 
 ## 3. 当前集在线与下集预取的数据流
 
@@ -110,15 +111,21 @@ flowchart TD
 
 同文件仍有旧异步任务适配方法 `run()` 和相关单测；它的存在不代表当前生产预取仍执行 FFmpeg。
 
-## 5. FFmpegKitNext：通用工具包与当前唯一用途
+## 5. FFmpegKitNext：已发布版用途与移除范围
 
 FFmpegKitNext 封装 Android 调用 FFmpeg/FFprobe 的接口。完整工具链可以按编译配置解复用、转封装、解码、编码、读取媒体信息，并对支持的加密媒体使用调用方提供的密钥。它不是只能解密，也不会自动知道红果的签名或 `spade_a` 派生规则。
 
 旧版采用 CDN 下载 + `-decryption_key ... -c copy` 输出完整未加密 MP4，随后 Media3 调用设备解码器。预取也复用这个路径。旧版通过接口和参数取得 HEVC，同时跳过 ByteVC2；历史“能缓存、能播”不证明旧库已经解码过 ByteVC2。出处见 [旧项目播放历史复核](duanju-playback-history-review.md)。
 
-v0.1.39 的生产代码只剩 [DirectClient.kt](../app/src/main/java/com/duanju/player/core/DirectClient.kt) 中 `probeSize()` 调用 `FFprobeKit.getMediaInformation()` 取得宽高，供 `playDirect()` 缓存命中和 `probeCachedAspect()` 的布局预设使用；失败返回 null，由后续视频尺寸事件补充。工程仍引用本地 `ffmpeg-kit-next:9.0.2` AAR 和相应 R8 保留规则。
+v0.1.39 的生产代码只剩 [DirectClient.kt](../app/src/main/java/com/duanju/player/core/DirectClient.kt) 中 `probeSize()` 调用 `FFprobeKit.getMediaInformation()` 取得宽高，供 `playDirect()` 缓存命中和 `probeCachedAspect()` 的布局预设使用；失败返回 null，由后续视频尺寸事件补充。
 
-本项目这份 AAR 已检查到常规 HEVC/VVC 代码，但没有取得它可解码本次 `bvc2` 样本的证据。标准 VVC 支持不能替代 BVC2 支持。即便命令行能够解某种编码，也不会自动成为 Media3 的实时 Renderer，仍需要接口适配或先转码。
+v0.1.40 改为 [CachedVideoSize.kt](../app/src/main/java/com/duanju/player/playback/CachedVideoSize.kt)：通过同一套支持 `bvc2` 的 MP4 Extractor 读取视频轨道 `Format`。`FLAG_READ_TRACK_METADATA_ONLY` 让提取器跳过未解析的数据块，在轨道格式输出后、读取样本之前结束；`RandomAccessFile` 支持 seek 到尾部 `moov`，不扫描整集载荷、不初始化解码器。
+
+探测累计读取和单个元数据 atom 上限均为 8 MiB，最多处理 1024 次提取循环；损坏、截断、没有有效视频轨道或线程取消均回退 `null`，不阻止播放器尝试播放。宽高按像素比例和旋转角转为展示尺寸，首帧后的尺寸回调使用同一换算，避免预设比例与播放比例跳变。它仅支持现有非分片 MP4 提取器支持的布局，不能替代通用媒体探测工具。
+
+v0.1.40 已删除 `ffmpeg-kit-next:9.0.2` 依赖、本地 Maven 仓库 AAR/POM 和 FFmpegKit R8 规则；下载、解密、预取及 librempeg 解码不依赖这项替换。
+
+此前本项目的 AAR 已检查到常规 HEVC/VVC 代码，但没有取得它可解码本次 `bvc2` 样本的证据。标准 VVC 支持不能替代 BVC2 支持。即便命令行能够解某种编码，也不会自动成为 Media3 的实时 Renderer，仍需要接口适配或先转码。
 
 ## 6. librempeg：完整框架与当前专用解码库
 
@@ -128,7 +135,7 @@ v0.1.39 的生产代码只剩 [DirectClient.kt](../app/src/main/java/com/duanju/
 
 - 启用 BVC2/VVC decoder，静态链接 `libavcodec`、`libavutil`、`libswscale` 和本项目 JNI；同时启用 VVC 是固定源码的 ARM 优化依赖，不代表 App 已开放标准 VVC 播放。
 - 禁用网络、`libavformat` 和命令行程序，关闭 AGPL 组件；编译配置保留 avfilter 以满足固定源码依赖，但最终 JNI 链接列表没有 `libavfilter.a`。
-- 只导出 JNI 入口，隐藏其余符号，不依赖 FFmpegKit 的同名 `libavcodec.so/libavutil.so`。重建后必须保留这层隔离。
+- 只导出 JNI 入口，隐藏其余符号，避免通用 `libav*` 符号进入 App 全局动态符号表。重建后必须保留这层隔离。
 - 普通 Gradle 构建校验预编译库与 JNI/Surface 源码哈希，再打包；修改 C++ 后必须先重建库。
 
 配置与命令见 [build-manifest.json](../libs/bvc2/build-manifest.json)、[build_bvc2.py](../tools/native/build_bvc2.py)、[库说明](../libs/bvc2/README.md) 和 [SOURCE_BUILD.md](../SOURCE_BUILD.md)。
@@ -154,13 +161,13 @@ v0.1.39 的生产代码只剩 [DirectClient.kt](../app/src/main/java/com/duanju/
 
 ## 7. 能否统一为一个库
 
-| 能力 | App Kotlin 实现 | 当前 FFmpegKitNext 用途 | 当前 BVC2 专用库 | 扩展完整 librempeg 的可行性 |
+| 能力 | 当前 App 实现 | v0.1.39 FFmpegKitNext 职责 | 当前 BVC2 专用库 | 扩展完整 librempeg 的可行性 |
 | --- | --- | --- | --- | --- |
 | HTTP Range | 已实现并用于生产 | 已不使用 | 未编入 | 源码 HTTP 支持 Range/seek；Android HTTPS 还需 TLS 后端和证书方案。 |
 | MP4/CENC 解密 | 已实现特定布局 | 旧版用过完整文件解密 | 未编入 | MOV demuxer 有 CENC 处理，但必须提供正确内容密钥并验证样本。 |
 | 明文媒体读取 | 直接 Range 读取 | 工具链有通用读取能力 | 只接收压缩样本 | 启用对应文件/网络协议与 demuxer 后可以读取。 |
-| 缓存宽高探测 | 尚未替换旧调用 | FFprobeKit 的唯一生产用途 | 解码后能得到帧宽高，不是通用文件探测 | 可通过 avformat/codec 参数探测，无需必然打包 ffprobe CLI。 |
-| ByteVC2 视频解码 | 不负责 | 当前 AAR 未验证支持 | 已接入并实测 | 固定源码包含独立 BVC2 decoder。 |
+| 缓存宽高探测 | `CachedVideoSize` 复用 MP4 Extractor 的轨道 `Format`，不解码样本 | FFprobeKit 读取宽高，现已从工作树移除 | 解码后能得到帧宽高，不是通用文件探测 | 可通过 avformat/codec 参数探测，无需必然打包 ffprobe CLI。 |
+| ByteVC2 视频解码 | 不负责 | v0.1.39 AAR 未验证支持（本次已移除） | 已接入并实测 | 固定源码包含独立 BVC2 decoder。 |
 | HEVC 硬解、音频、播放控制 | Media3/Android 负责 | 不是当前播放后端 | 不负责 | 即便统一媒体底层，仍需播放器、硬解交接与渲染适配。 |
 
 完整 librempeg 的候选能力已按固定源码核对：`libavformat/http.c` 的 Range/seek、`libavformat/mov.c` 的 `mov_read_saiz/saio/senc`、`cenc_scheme_decrypt/cenc_filter` 和 `decryption_key/decryption_keys` 参数、`fftools/ffprobe.c` 的媒体宽高读取。对应源码随 v0.1.39 Release 源码包的 `vendor/librempeg/` 提供；上游地址为 [固定 revision](https://github.com/librempeg/librempeg/tree/e375cbb14fc3ba0ce86703465b441b891270d599)。这属于源码能力证据，不是本 App 已完成的集成或性能验证。
@@ -172,7 +179,7 @@ v0.1.39 的生产代码只剩 [DirectClient.kt](../app/src/main/java/com/duanju/
 
 因此可以研究统一原生媒体底层，但不会只剩一个库、没有 App 业务适配。将 HTTPS 也放进 native 还可能引入 TLS 依赖；保留 Android 网络栈并通过自定义 AVIO 喂数据是另一种候选，仍需 JNI 适配和验证。
 
-**当前建议，尚未实施：先替换宽高探测，移除 FFmpegKitNext。**候选是复用项目 MP4 Extractor 的 `Format`，或缓存已经确认的尺寸并以播放器尺寸回调兜底；必须核对旋转、像素比例和首次起播布局。这样仍可保留已验证的 Range/CENC 代码与 BVC2 专用库，不需要同时迁移整个播放后端。
+v0.1.40 已用项目 MP4 Extractor 的 `Format` 替换 FFprobe 宽高读取，并移除 FFmpegKitNext。Range/CENC 代码、Media3 播放骨架与 BVC2 专用库继续各自承担原职责；这项改动不迁移播放后端。
 
 ## 8. 性能和效率应如何理解
 
@@ -195,6 +202,10 @@ v0.1.39 的生产代码只剩 [DirectClient.kt](../app/src/main/java/com/duanju/
 
 [v0.1.39 发布记录](release-v0.1.39.md) 记录 POCO F2 Pro、Android 16/API36：47 集 Range/HEVC 完整渲染 1682 帧；48→49→50 集缓存 BVC2 自然连播，分别完整渲染 1807、2094、1809 帧且零丢帧，多次软硬解切换成功。这证明所测样本在该设备可用，不替代其它机型、随机 seek、更多媒体布局或逐帧口型同步验收。原始故障及早期 Redmi 诊断为历史记录，不应按旧结论描述修复后的运行状态。
 
+v0.1.40 发布构建包含 85 项单测通过、Debug/Release Lint 0 错误和 Debug/Release APK 构建成功。Release APK 从 v0.1.39 的 15,648,140 字节缩小到 6,209,048 字节；依赖图与 APK DEX 均不含 FFmpegKit，BVC2 native 库保持 v0.1.39 基线。真机验收由用户进行，未将模拟器 EGL 表现记为本版本的真机结果。
+
+在 `Hongguo_Release_API35` 上，官方 v0.1.39 与本地改造包均曾在 HEVC 切换到 BVC2 后出现 `EGL_BAD_SURFACE`；用户反馈手机播放正常。因此该现象按用户判断视为模拟器兼容性问题，本次不改变 EGL renderer 或 native 库。
+
 ### 9.2 代码修改后的验证入口
 
 | 修改范围 | 现有验证入口与应检查内容 |
@@ -202,6 +213,7 @@ v0.1.39 的生产代码只剩 [DirectClient.kt](../app/src/main/java/com/duanju/
 | 密钥与 CTR | `NativeMediaCryptoTest`：派生固定向量、样本 IV、范围起点/非对齐偏移；它没有覆盖每一种真实 MP4 布局。 |
 | Range/DataSource | `NativeRemoteVideoTest`：明文跨前缀范围、seek、全文件组装、错误 Content-Range、会话关闭。 |
 | 预取/取消 | `CacheDownloadTest`、`TaskCancellationTest`、`VideoCacheTest`：超时取消、原子成品发布与保护规则。 |
+| 缓存尺寸 | `CachedVideoSizeTest`：HEVC/BVC2、尾部索引、旋转与像素比例、纯音频和损坏文件回退；`Bvc2ExtractorTest` 拦截读取以确认元数据模式不读取 `mdat` 样本载荷。 |
 | BVC2 提取与调度 | `Bvc2ExtractorTest`、`Bvc2DecoderTest`：轨道识别、样本原样交付、seek、延迟重排、EAGAIN、flush 与释放。 |
 | Native 真实解码 | 必须用真实授权样本在目标设备验证，JVM fake backend 测试不能证明 native 输出正确。 |
 
@@ -213,6 +225,6 @@ v0.1.39 的生产代码只剩 [DirectClient.kt](../app/src/main/java/com/duanju/
 
 - 排查顺序为模型/加密标记 → Range 完整性 → 明文容器原始 codec → 轨道是否被识别和选中 → 解码器 → 首帧/Surface → 时间戳与持续帧数。不要看到 AAC 正常就认定解密、视频轨道和解码均正常。
 - `PlaybackDiagnostics` 在 Release 也记录轨道、解码器、首帧、Surface、错误和计数；用 `generation:episode` 对齐事件，上一集释放的累计计数不能作为下一集已出帧的证据。
-- `librempeg-bvc2` 是视频解码器日志名；名字中出现 `FFprobe` 只表示媒体探测，不能据此认定当前播放依赖 FFmpeg 解密。
+- `librempeg-bvc2` 是视频解码器日志名；旧版诊断中出现 `FFprobe` 指的是媒体探测，不代表 FFmpeg 参与 CENC 解密。
 - 日志和截图保留在忽略目录，文档使用摘要；不把完整签名 URL、内容密钥、抓取媒体或签名私钥放进源码/Release。
 - 许可、上游固定 revision、NDK 版本、二进制与源码哈希需要随变更维护。对应源码交付遵循 [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md)、[构建安装说明](../SOURCE_BUILD.md) 和 [发布规则](releasing.md)。当前资料里的公开配方/旧接口仅保留历史语义。

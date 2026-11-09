@@ -1,6 +1,6 @@
 # ByteVC2 视频解码库
 
-`arm64-v8a/libhongguo_bvc2.so` 仅供 Android API24+，与本项目已有 FFmpegKit 的 arm64 支持范围一致。
+`arm64-v8a/libhongguo_bvc2.so` 仅供 Android API24+，当前随包提供 arm64-v8a 版本。
 它使用固定版本 librempeg 的 BVC2 软件解码，并通过 JNI 返回带原始 PTS 的 YUV 帧。
 不访问网络，不解密媒体，不包含 ffmpeg CLI。全部 libav* 符号隐藏，不依赖其他同名 codec 动态库。
 

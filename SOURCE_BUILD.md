@@ -1,6 +1,8 @@
 # 对应源码构建与安装
 
-本源码包对应 hongguo-app v0.1.39 / versionCode 25 和同名 Release APK。包含本项目的 BVC2 JNI/Java 层以及固定版本 librempeg 完整源码。源仓库继续保持私有。
+本源码包对应 hongguo-app v0.1.40 / versionCode 26 和同名 Release APK。包含本项目的 BVC2 JNI/Java 层以及固定版本 librempeg 完整源码。源仓库继续保持私有。
+
+v0.1.40 已移除 FFmpegKitNext；缓存尺寸改由现有 MP4 Extractor 读取。BVC2 原生库、JNI 与 Surface 实现保持 v0.1.39 的发布基线，不包含针对模拟器的试验性 EGL 重建。当前链路见 [媒体链路说明](docs/playback-media-pipeline.md)。
 
 ## 环境
 

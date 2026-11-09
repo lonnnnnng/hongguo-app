@@ -6,7 +6,7 @@ import androidx.media3.decoder.DecoderException;
 import androidx.media3.decoder.VideoDecoderOutputBuffer;
 import java.nio.ByteBuffer;
 
-/** long: 独立 JNI 库静态封装解码器，避免与旧 FFmpegKit 的同名符号互相覆盖。 */
+/** long: 独立 JNI 库静态封装解码器，避免将 libav* 符号暴露给 App 内其他原生组件。 */
 @UnstableApi
 final class Bvc2Native implements Bvc2Decoder.Backend {
     private static final boolean AVAILABLE;

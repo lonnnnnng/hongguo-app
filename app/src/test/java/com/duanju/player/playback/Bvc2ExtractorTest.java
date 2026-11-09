@@ -22,6 +22,44 @@ import static org.junit.Assert.*;
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 28)
 public class Bvc2ExtractorTest {
+    @Test public void metadataModeSkipsMediaPayloadAndStopsBeforeSamples() throws Exception {
+        for (String name : new String[] {"bvc2-container-fixture.mp4", "hevc-cache-fixture.mp4"}) {
+            byte[] file;
+            try (InputStream stream = getClass().getResourceAsStream("/media/" + name)) { file = stream.readAllBytes(); }
+            int mdat = 0;
+            while (ByteBuffer.wrap(file, mdat + 4, 4).getInt() != 0x6d646174) {
+                mdat += ByteBuffer.wrap(file, mdat, 4).getInt();
+            }
+            final int payloadStart = mdat + 8;
+            final int payloadEnd = mdat + ByteBuffer.wrap(file, mdat, 4).getInt();
+            Capture output = new Capture();
+            Mp4Extractor extractor = new Mp4Extractor(SubtitleParser.Factory.UNSUPPORTED, Mp4Extractor.FLAG_READ_TRACK_METADATA_ONLY);
+            extractor.init(output);
+            long position = 0;
+            int result, attempts = 0;
+            do {
+                int[] cursor = {(int) position};
+                DefaultExtractorInput input = new DefaultExtractorInput((buffer, offset, length) -> {
+                    int count = Math.min(length, file.length - cursor[0]);
+                    if (count <= 0) return -1;
+                    // long: 真正拦截文件读取，避免“丢弃样本输出”掩盖仍扫描整集视频的退化。
+                    assertFalse("Metadata probe read mdat payload", cursor[0] < payloadEnd && cursor[0] + count > payloadStart);
+                    System.arraycopy(file, cursor[0], buffer, offset, count);
+                    cursor[0] += count;
+                    return count;
+                }, position, file.length);
+                PositionHolder next = new PositionHolder();
+                result = extractor.read(input, next);
+                position = result == Extractor.RESULT_SEEK ? next.position : input.getPosition();
+                assertTrue(++attempts < 100);
+            } while (result != Extractor.RESULT_END_OF_INPUT);
+            assertNotNull(output.track.format);
+            assertTrue(output.track.samples.isEmpty());
+            assertEquals(0, output.track.bytes.size());
+            extractor.release();
+        }
+    }
+
     @Test public void recognizesVideoAndPreservesLengthPrefixedSamplesAcrossSeek() throws Exception {
         byte[] file;
         try (InputStream input = getClass().getResourceAsStream("/media/bvc2-container-fixture.mp4")) { file = input.readAllBytes(); }

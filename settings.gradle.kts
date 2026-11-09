@@ -10,7 +10,6 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
-        maven { url = uri(rootProject.projectDir.resolve("libs/ffmpeg-kit-next-maven").toURI()) }
     }
 }
 rootProject.name = "hongguo-app"

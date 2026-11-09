@@ -83,19 +83,6 @@ object DirectClient {
     }
 
     /** long: 播放前读取缓存 MP4 宽高，减少切集时容器高度跳变；解析失败交给播放器首帧回调。 */
-    fun probeSize(file: File): Pair<Int, Int>? = try {
-        if (!file.exists() || file.length() == 0L) {
-            null
-        } else {
-            val session = com.arthenica.ffmpegkit.FFprobeKit.getMediaInformation(file.absolutePath)
-            val info = session?.getMediaInformation()
-            val video = info?.getStreams()?.firstOrNull { it.getType() == "video" }
-            val w = video?.getWidth() ?: 0L
-            val h = video?.getHeight() ?: 0L
-            if (w > 0 && h > 0) w.toInt() to h.toInt() else null
-        }
-    } catch (e: Exception) {
-        android.util.Log.d("DirectClient", "probeSize 失败 ${file.name}: ${e.message}")
-        null
-    }
+    @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+    fun probeSize(file: File): Pair<Int, Int>? = com.duanju.player.playback.CachedVideoSize.probe(file)
 }

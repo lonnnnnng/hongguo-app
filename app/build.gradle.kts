@@ -71,8 +71,8 @@ android {
         applicationId = "com.duanju.player"
         minSdk = 24
         targetSdk = 34
-        versionCode = 25
-        versionName = "0.1.39"
+        versionCode = 26
+        versionName = "0.1.40"
     }
 
     buildFeatures {
@@ -83,8 +83,7 @@ android {
         unitTests.isIncludeAndroidResources = true
     }
 
-    // long: ffmpeg 的 .so 占了包体大头。默认不压缩存储（安装快），但直连分发时
-    // 压缩能省约 10MB（23MB -> 13MB）；代价是安装时解压到应用目录。
+    // long: BVC2 原生库压缩存储，减少手动分发的 APK 大小；安装时由系统解压。
     packaging {
         jniLibs {
             useLegacyPackaging = true
@@ -127,7 +126,7 @@ android {
 }
 
 android.sourceSets.getByName("main").assets.srcDir(layout.buildDirectory.dir("generated/nativeApiProfile/assets"))
-// long: ByteVC2 与 FFmpegKit 独立链接，普通构建可直接使用固定来源的 arm64 产物。
+// long: ByteVC2 静态封装所需解码组件，普通构建直接使用固定来源的 arm64 产物。
 android.sourceSets.getByName("main").jniLibs.srcDir(rootProject.file("libs/bvc2"))
 tasks.configureEach {
     if (name == "preBuild") dependsOn(stageNativeApiProfile, verifyBvc2Library)
@@ -149,7 +148,6 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")
     testImplementation("org.robolectric:robolectric:4.14.1")
-    implementation("com.arthenica:ffmpeg-kit-next:9.0.2")
     implementation("com.google.android.flexbox:flexbox:3.0.0")
     // 新版请求签名的 SM3 摘要；算法源码及来源声明见 THIRD_PARTY_NOTICES.md。
     implementation("org.bouncycastle:bcprov-jdk18on:1.79")
