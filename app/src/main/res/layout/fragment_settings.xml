@@ -294,7 +294,6 @@
                 android:layout_height="wrap_content"
                 android:minHeight="52dp"
                 android:paddingVertical="8dp"
-                android:background="?attr/selectableItemBackground"
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
                 android:paddingHorizontal="14dp">
@@ -313,13 +312,6 @@
                     android:layout_height="wrap_content"
                     android:textColor="@color/app_on_surface_variant"
                     android:textSize="12sp" />
-
-                <ImageView
-                    android:layout_width="16dp"
-                    android:layout_height="16dp"
-                    android:layout_marginStart="4dp"
-                    android:contentDescription="@null"
-                    android:src="@drawable/ic_chevron_right" />
             </LinearLayout>
 
             <View

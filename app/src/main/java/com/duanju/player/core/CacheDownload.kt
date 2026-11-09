@@ -9,6 +9,56 @@ import java.util.concurrent.atomic.AtomicBoolean
 /** long: 只有完整成功且未取消的下载才能成为缓存，native 停止前保留它独占的临时文件。 */
 object CacheDownload {
     private val publishLock = Any()
+    private val timer = java.util.concurrent.ScheduledThreadPoolExecutor(1) { task ->
+        Thread(task, "cache-write-deadline").apply { isDaemon = true }
+    }.apply { removeOnCancelPolicy = true }
+
+    /** long: Range 写入同步完成，整体限时必须从开始写入计时；退出写入后才能清理临时文件。 */
+    fun write(
+        outFile: File,
+        cancellation: TaskCancellation,
+        onTempFile: (File) -> Unit = {},
+        timeoutMs: Long = TimeUnit.MINUTES.toMillis(10),
+        writer: (File, TaskCancellation) -> Unit
+    ) {
+        cancellation.check()
+        val task = TaskCancellation()
+        val registration = cancellation.onCancel { task.cancel() }
+        val expired = AtomicBoolean(false)
+        val deadline = timer.schedule({ expired.set(true); task.cancel() }, timeoutMs, TimeUnit.MILLISECONDS)
+        var tmp: File? = null
+        var protection: java.io.Closeable? = null
+        val targetProtection = VideoCache.protect(outFile)
+        try {
+            task.check()
+            val file = File.createTempFile(outFile.name + ".", ".tmp", outFile.parentFile)
+            tmp = file
+            protection = VideoCache.protect(file)
+            onTempFile(file)
+            writer(file, task)
+            task.check()
+            if (!file.isFile || file.length() == 0L) throw IOException("缓存结果为空")
+            cancellation.commit {
+                task.commit {
+                    synchronized(publishLock) {
+                        // long: 已有完整产物优先，取消和迟到下载均不能覆盖它。
+                        if (!VideoCache.isComplete(outFile) && !file.renameTo(outFile)) throw IOException("缓存写入失败")
+                    }
+                }
+            }
+        } catch (e: Exception) {
+            cancellation.check()
+            if (expired.get()) throw IOException("预取整体超时")
+            throw e
+        } finally {
+            deadline.cancel(false)
+            registration.close()
+            task.cancel()
+            tmp?.delete()
+            protection?.close()
+            targetProtection.close()
+        }
+    }
 
     fun run(
         outFile: File,

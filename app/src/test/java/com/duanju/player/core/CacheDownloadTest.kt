@@ -14,6 +14,40 @@ import java.util.concurrent.TimeUnit
 class CacheDownloadTest {
     @get:Rule val temp = TemporaryFolder()
 
+    @Test fun rangeWriterPublishesOnlyAfterCompletionAndCancellationCannotOverwrite() {
+        val out = File(temp.root, "range.mp4")
+        CacheDownload.write(out, TaskCancellation()) { file, task ->
+            file.writeText("complete")
+            task.check()
+            assertFalse(out.exists())
+        }
+        val cancelled = TaskCancellation()
+        assertThrows(CancellationException::class.java) {
+            CacheDownload.write(out, cancelled) { file, _ ->
+                file.writeText("partial")
+                cancelled.cancel()
+            }
+        }
+        assertEquals("complete", out.readText())
+        assertTrue(temp.root.listFiles()!!.none { it.name.endsWith(".tmp") })
+    }
+
+    @Test fun rangeDeadlineClosesWriterAndNeverPublishesPartialFile() {
+        val out = File(temp.root, "range.mp4")
+        val closed = CountDownLatch(1)
+        assertThrows(IOException::class.java) {
+            CacheDownload.write(out, TaskCancellation(), timeoutMs = 50) { file, task ->
+                task.onCancel { closed.countDown() }.use {
+                    file.writeText("partial")
+                    assertTrue(closed.await(2, TimeUnit.SECONDS))
+                    task.check()
+                }
+            }
+        }
+        assertFalse(out.exists())
+        assertTrue(temp.root.listFiles()!!.isEmpty())
+    }
+
     @Test
     fun successfulNativeOutputBecomesCompleteCache() {
         val out = File(temp.root, "series_1.mp4")

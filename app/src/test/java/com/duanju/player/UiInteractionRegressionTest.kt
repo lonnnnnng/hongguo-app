@@ -22,7 +22,6 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.LooperMode
 import org.robolectric.shadows.ShadowDialog
-import java.util.concurrent.CountDownLatch
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.TimeUnit
 
@@ -63,31 +62,19 @@ class UiInteractionRegressionTest {
         } finally { controller.pause().stop().destroy() }
     }
 
-    @Test fun updateCheckDoesNotDuplicateOrShowDialogOverAnotherTab() {
+    @Test fun versionRowOnlyShowsInstalledVersion() {
         val controller = mainHost()
-        val release = CountDownLatch(1)
-        val started = CountDownLatch(1)
-        var calls = 0
         try {
             val activity = controller.get()
             activity.findViewById<View>(R.id.nav_item_settings).performClick()
             activity.supportFragmentManager.executePendingTransactions()
-            val settings = activity.supportFragmentManager.findFragmentByTag("settings") as SettingsFragment
-            settings.fetchUpdate = { calls++; started.countDown(); check(release.await(3, TimeUnit.SECONDS)); null }
             val row = activity.findViewById<View>(R.id.row_version)
-            row.performClick()
-            assertTrue(started.await(2, TimeUnit.SECONDS))
-            row.performClick()
-            activity.findViewById<View>(R.id.nav_item_home).performClick()
-            activity.supportFragmentManager.executePendingTransactions()
-            release.countDown()
-            val thread = SettingsFragment::class.java.getDeclaredField("updateThread").apply { isAccessible = true }.get(settings) as Thread
-            thread.join(2000)
+            assertFalse(row.isClickable)
+            assertFalse(row.performClick())
             shadowOf(Looper.getMainLooper()).idle()
-            assertEquals(1, calls)
-            assertTrue(row.isEnabled)
+            assertEquals("v${BuildConfig.VERSION_NAME}", activity.findViewById<android.widget.TextView>(R.id.version).text.toString())
             assertNull(ShadowDialog.getLatestDialog())
-        } finally { release.countDown(); controller.pause().stop().destroy() }
+        } finally { controller.pause().stop().destroy() }
     }
 
     @Test fun playbackRetryKeepsEpisodeAndGroupSelectionUsesCurrentEpisode() {

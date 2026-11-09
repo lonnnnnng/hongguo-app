@@ -17,6 +17,7 @@ import androidx.recyclerview.widget.RecyclerView
 import androidx.annotation.OptIn
 import androidx.media3.common.util.UnstableApi
 import com.duanju.player.core.DirectClient
+import com.duanju.player.core.nativeapi.NewApiClient
 import java.util.concurrent.Executors
 
 /** 剧集详情页：封面 + 标签 + 播放按钮 + 简介 + 选集（红果风格）。 */
@@ -61,12 +62,11 @@ class DetailActivity : AppCompatActivity() {
     private var detail: DirectClient.SeriesDetail? = null
     internal var loadDetail: () -> DirectClient.SeriesDetail = {
         val (deviceId, installId) = DirectClient.identity(this)
-        DirectClient.seriesDetail(seriesId, deviceId, installId)
+        NewApiClient.detail(seriesId, deviceId, installId)
     }
     internal var loadSeasons: () -> List<com.duanju.player.core.SeriesAggregator.Season> = {
         val (deviceId, installId) = DirectClient.identity(this)
-        val firstVid = detail?.list?.firstOrNull { !it.disabled }?.vid
-        DirectClient.relatedSeasons(seriesId, firstVid, deviceId, installId, detail?.title ?: seriesTitle, detail?.cover)
+        NewApiClient.seasons(seriesId, deviceId, installId, detail)
     }
     private var relatedThread: Thread? = null
 

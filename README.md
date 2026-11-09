@@ -3,7 +3,11 @@
 一个**完全不依赖自建服务器**的红果短剧安卓播放器：手机直接调用红果接口（签名策略由配方选择）、
 直连 CDN 下载、本地 CENC 解密、硬件解码 HEVC。出门在 4G/5G 下即可使用。
 
-本项目于 2026-11-08 从 `lonnnnnng/duanju` 的提交 `027ce570238cf27a8c2c9a61056cc677d42c5ac3` 独立提取，源码仓库为 **私有仓库**。Android 工程直接位于根目录，包名 `com.duanju.player`、版本 `0.1.37` / `versionCode 23` 保持原值。目录、签名与分发边界见 [迁移记录](docs/extraction.md)。
+本项目于 2026-11-08 从 `lonnnnnng/duanju` 的提交 `027ce570238cf27a8c2c9a61056cc677d42c5ac3` 独立提取，源码仓库为 **私有仓库**。Android 工程直接位于根目录，包名保持 `com.duanju.player`；当前版本 `0.1.38` / `versionCode 24`。目录、签名与分发边界见 [迁移记录](docs/extraction.md)。
+
+v0.1.38 新版接口迁移在 `codex/new-api-playback` 分支进行：完整 profile 下已在 `emulator-5554` 跑通首页、搜索、详情、在线播放、下集预取、系列和热播榜分页。当前集 Range 在线解密，下集完整缓存。所有新版业务接口现已默认使用内置完整 profile，普通构建无需额外参数；有效期与多设备并发仍取决于上游，详见[迁移与验收记录](docs/new-api-migration.md)。应用在线版本检测已移除，APK 通过本私有仓库 Release 手动分发。
+
+自 v0.1.38 起移除在线检测更新；从本私有仓库的 Release 手动下载安装，设置页保留版本显示。以下功能/配方说明保留提取时的 v0.1.37 基线；本分支的新接口行为、首屏限制和配方边界以迁移记录为准。
 
 ---
 
@@ -36,7 +40,7 @@
 > 功能清单、接口调用方式与排查手册的完整版本见 [docs/android-app.md](docs/android-app.md)；
 > 本文是应用说明与构建入口。
 
-## 3. 能力（v0.1.37）
+## 3. 能力（v0.1.38）
 
 - **首页**：官方推荐流分页（下拉刷新、上滑加载更多、断连重试），两级筛选面板（推荐/榜单/新剧/题材）。
 - **搜索**：`search/fetch-debug` 关键字搜索，列表化展示（封面由逐条详情补齐），本地搜索历史。
@@ -48,14 +52,14 @@
 - **缓存管理**：按剧+集缓存解密后的 MP4；**容量上限可配置**（默认 2 GB，预设 512MB–16GB + 自定义），
   超限按最近访问时间 LRU 淘汰，正在播放/刚写入的集不参与；设置页可查看占用并一键清理。
 - **相关（分季）**：详情页与播放页「选集」旁新增 Tab，列出同剧各季（封面/名称/集数），点击进入对应详情。
-- **其它**：播放历史续播（集数+秒数、长按删除）、手动检查更新（GitHub Release，直接下 APK）、公共顶栏组件。
+- **其它**：播放历史续播（集数+秒数、长按删除）、当前版本显示、公共顶栏组件。
 - **包体**：native 库压缩存储（`useLegacyPackaging`）+ R8/资源裁剪，APK 约 12.7 MB。
 
 ## 4. 直连使用的接口
 
 手机直连，不经自建服务器：首页 `bookmall/tab`、搜索 `search/fetch-debug`、
 详情 `multi_video_detail`（均 `version_code=65532`），取流 `multi_video_model`（必须 `74232`），
-分季抓 `hongguoduanju.com/player/<seriesId>/<videoId>` 页面，检查更新读 GitHub Release。
+分季抓 `hongguoduanju.com/player/<seriesId>/<videoId>` 页面。新版接口替换情况见迁移记录。
 
 接口的路径/参数/签名档位/重试规则由 `app/src/main/assets/recipes/hongguo.json`
 描述（配方化，见 docs/android-app.md §2.2.2）；已内置能力范围内的变化可通过 JSON 更新，
@@ -78,7 +82,7 @@
   `docs/2026-11-06-api-change-analysis.md`（接口变更史）。
 - CI：`.github/workflows/build.yml` 只运行测试、Lint 和 Debug 构建，不创建 Release 或更新配方；发布边界见 [docs/releasing.md](docs/releasing.md)。
 - 本机签名配置位于 `keystore.properties` 和 `keystore/`，均被 Git 忽略；其它机器需要自行配置。覆盖升级还需保持原签名证书。
-- 源码仓库私有化后，App 仍使用 `lonnnnnng/duanju` 的公开 APK / 配方渠道；向本仓库推送不会更新这些渠道，不向 APK 写入 GitHub 凭据。
+- v0.1.38 的 APK 通过本私有仓库 Release 手动分发；App 已移除在线版本检测。配方保留原公开渠道，不向 APK 写入 GitHub 凭据。
 
 ## 6. 维护须知（上游改签名时）
 

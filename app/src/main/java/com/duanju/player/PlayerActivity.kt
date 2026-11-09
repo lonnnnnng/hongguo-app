@@ -31,6 +31,10 @@ import androidx.recyclerview.widget.RecyclerView
 import com.duanju.player.core.DirectClient
 import com.duanju.player.core.VideoCache
 import com.duanju.player.core.TaskCancellation
+import com.duanju.player.core.CacheDownload
+import com.duanju.player.core.nativeapi.NativeRemoteVideo
+import com.duanju.player.core.nativeapi.NativeVideoDataSource
+import com.duanju.player.core.nativeapi.NewApiClient
 import java.io.File
 import java.io.Closeable
 import java.util.concurrent.Executors
@@ -88,6 +92,9 @@ class PlayerActivity : AppCompatActivity() {
     private var playCancellation: TaskCancellation? = null
     private var playFuture: Future<*>? = null
     private var cacheProtection: Closeable? = null
+    private var activeRemoteClose: Closeable? = null
+    private var currentChapters: List<DirectClient.SeriesEpisode>? = null
+    private val relatedCancellation = TaskCancellation()
     private var foreground = false
     private var resumeWhenForeground = true
     /** 进度落库节流计数。 */
@@ -116,8 +123,6 @@ class PlayerActivity : AppCompatActivity() {
     private var prefetchRetryRunnable: Runnable? = null
     /** 当前播放器正在读取的缓存文件，LRU 清理时需跳过。 */
     @Volatile private var playingFile: File? = null
-    /** 当前集对应的 vid，用于「相关」页拼剧集页 URL。 */
-    @Volatile private var currentVideoId: String? = null
 
     // 状态行展示用的播放信息（集数进度之后的附加文案）。
     @Volatile private var mediaQuality = 0
@@ -215,9 +220,11 @@ class PlayerActivity : AppCompatActivity() {
                             pendingSeekMs = 0
                         }
                         playback.ready(selectedEpisode, playGeneration)
+                        if (BuildConfig.DEBUG) android.util.Log.d("PlaybackTrace", "ready episode=$selectedEpisode position=${player.currentPosition}")
                         if (fullscreen) playerView.hideController()
                     }
                     Player.STATE_ENDED -> {
+                        if (BuildConfig.DEBUG) android.util.Log.d("PlaybackTrace", "ended episode=$selectedEpisode")
                         val generation = playGeneration
                         main.post {
                             if (generation == playGeneration && foreground && playback.playingEpisode == selectedEpisode) onEpisodeEnded()
@@ -246,7 +253,10 @@ class PlayerActivity : AppCompatActivity() {
                     // 真正出画面了，第一行才切到「播放进度」，之前显示的是解析/下载过程。
                     stageReady = true
                     stageNote = ""
+                    if (BuildConfig.DEBUG) android.util.Log.d("PlaybackTrace", "firstFrame episode=$selectedEpisode position=${player.currentPosition}")
                     renderStatus()
+                    // long: 当前集先出画面再预取，避免两个媒体请求争抢首次起播带宽。
+                    if (foreground) startPrefetch(selectedEpisode, currentChapters)
                 }
             }
 
@@ -389,10 +399,13 @@ class PlayerActivity : AppCompatActivity() {
         playback.select(selectedEpisode)
         playCancellation?.cancel()
         playFuture?.cancel(true)
+        activeRemoteClose?.close()
+        activeRemoteClose = null
         cancelPrefetch()
         executor.shutdownNow()
         prefetchExecutor.shutdownNow()
         player.release()
+        relatedCancellation.cancel()
         cacheProtection?.close()
         main.removeCallbacksAndMessages(null)
     }
@@ -656,6 +669,9 @@ class PlayerActivity : AppCompatActivity() {
         saveProgress()
         playCancellation?.cancel()
         playFuture?.cancel(true)
+        activeRemoteClose?.close()
+        activeRemoteClose = null
+        currentChapters = null
         player.stop()
         player.clearMediaItems()
         cacheProtection?.close()
@@ -674,7 +690,6 @@ class PlayerActivity : AppCompatActivity() {
         pendingSeekMs = startMs
         failureMessage = null
         playbackError.visibility = View.GONE
-        currentVideoId = null
         loading.visibility = View.VISIBLE
         mediaQuality = 0
         playingBytes = 0L
@@ -715,119 +730,91 @@ class PlayerActivity : AppCompatActivity() {
         renderStatus()
     }
 
-    private fun postPlayback(episode: Int, generation: Long, cancellation: TaskCancellation, block: () -> Unit) {
+    private fun postPlayback(episode: Int, generation: Long, cancellation: TaskCancellation,
+        onDiscard: () -> Unit = {}, block: () -> Unit) {
         main.post {
             if (!isFinishing && !isDestroyed && !cancellation.isCancelled && playback.isCurrent(episode, generation)) block()
+            else onDiscard()
         }
     }
 
-    /** long: 完整本地缓存直接起播；只有缺少成品时才解析上游并下载解密。 */
+    /** long: 当前集在线读取，下集完整缓存；每代播放独占远端会话，切集取消会关闭全部在途请求。 */
     private fun playDirect(episode: Int, startMs: Long, generation: Long, cancellation: TaskCancellation) {
         val seriesId = dramaId.substringAfter(':')
         val dir = VideoCache.dir(this)
         val outFile = File(dir, "${seriesId}_$episode.mp4")
+        val cacheHit = VideoCache.isComplete(outFile)
+        var chapters: List<DirectClient.SeriesEpisode>? = null
         var quality = com.duanju.player.core.CacheMeta.get(this, outFile)?.first ?: 0
-        var videoId: String? = null
-        val startedAt = System.currentTimeMillis()
-        var resolveMs = 0L
-        var downloadMs = 0L
-        // 本次解析拿到的分集列表，预取下一集时直接复用，避免重复请求详情（也少一次被限流的机会）。
-        var chaptersSnapshot: List<String>? = null
-        val cacheHit = VideoCache.ensureAvailable(outFile) {
-            val cachedAspect = probeCachedAspect(seriesId)
-            cancellation.check()
-            postPlayback(episode, generation, cancellation) {
-                if (cachedAspect != null) { aspectRatio = cachedAspect; applyVideoAspect() }
-                stageNote = "解析中…"
-                renderStatus()
-            }
-            val (deviceId, installId) = DirectClient.identity(this)
-            val chapters = DirectClient.chapters(seriesId, deviceId, installId, cancellation)
-            chaptersSnapshot = chapters
-            if (episode > chapters.size) throw DirectClient.DirectException("集数超出范围")
-            val resolvedVideoId = chapters[episode - 1]
-            videoId = resolvedVideoId
-            android.util.Log.d("PlayerActivity", "第${episode}集 vid=$resolvedVideoId 分集数=${chapters.size}")
-            val media = DirectClient.media(resolvedVideoId, deviceId, installId, cancellation)
-            resolveMs = System.currentTimeMillis() - startedAt
-            quality = media.quality
-            val totalBytes = DirectClient.contentLength(media.url, cancellation) ?: 0L
-            cancellation.check()
-            postPlayback(episode, generation, cancellation) {
-                mediaQuality = media.quality
-                stageNote = "解密下载中"
-                stageTotalBytes = totalBytes
-                stagePercent = -1
-                stageTickCount = 0
-                renderStatus()
-            }
-            val downloadStartedAt = System.currentTimeMillis()
-            DirectClient.decryptTo(media.url, media.keyHex, outFile, cancellation) { tmp ->
+        var remote: NativeRemoteVideo? = null
+        var closeSession: Closeable? = null
+        try {
+            if (!cacheHit) {
                 postPlayback(episode, generation, cancellation) {
-                    stageTmp = tmp
-                    main.removeCallbacks(stageTicker)
-                    main.post(stageTicker)
+                    stageNote = "解析播放地址…"
+                    renderStatus()
                 }
+                val (deviceId, installId) = DirectClient.identity(this)
+                chapters = NewApiClient.chapters(seriesId, deviceId, installId, cancellation)
+                val videoId = NewApiClient.episodeVideoId(chapters, episode)
+                val media = NewApiClient.playback(seriesId, videoId, deviceId = deviceId,
+                    installId = installId, cancellation = cancellation)
+                quality = media.quality
+                val session = NativeRemoteVideo(media.url, if (media.encrypted) media.spadeA else null)
+                remote = session
+                val registration = cancellation.onCancel { session.close() }
+                closeSession = Closeable { registration.close(); session.close() }
+                session.prepare()
             }
-            downloadMs = System.currentTimeMillis() - downloadStartedAt
-            com.duanju.player.core.CacheMeta.put(this, outFile, quality)
-        }
-        android.util.Log.d("PlayerActivity", if (cacheHit) "第${episode}集命中缓存 ${outFile.length()}B"
-            else "第${episode}集解析${resolveMs}ms 下载${downloadMs}ms")
-        if (cacheHit) postPlayback(episode, generation, cancellation) {
-            mediaQuality = quality
-            playingBytes = outFile.length()
-            stageNote = "本地缓存 · 读取中…"
-            renderStatus()
-        }
-        cancellation.check()
-        val probed = DirectClient.probeSize(outFile)
-        cancellation.check()
-        val keep = buildSet {
-            add(outFile.name)
-            playingFile?.let { add(it.name) }
-        }
-        val freed = VideoCache.trim(dir, VideoCache.mbToBytes(AppSettings.cacheLimitMb(this)), keep)
-        if (freed > 0) android.util.Log.d("PlayerActivity", "缓存超限，清理 ${VideoCache.format(freed)}")
-        VideoCache.touch(outFile)
-        val sizeBytes = outFile.length()
-        postPlayback(episode, generation, cancellation) {
-            main.removeCallbacks(stageTicker)
-            stageTmp = null
-            stagePercent = -1
-            stageTotalBytes = 0L
-            stageDownloadedBytes = 0L
-            stageNote = ""
-            playingFile = outFile
-            currentVideoId = videoId
-            mediaQuality = quality
-            playingBytes = sizeBytes
-            if (probed != null && probed.first > 0 && probed.second > 0) {
-                aspectRatio = probed.second.toFloat() / probed.first
-                rememberAspectRatio(aspectRatio)
-                applyVideoAspect()
+            cancellation.check()
+            // long: 媒体探测有磁盘/解码开销，留在准备线程，不能阻塞界面首帧和选集操作。
+            val size = if (cacheHit) DirectClient.probeSize(outFile) else null
+            val sizeBytes = if (cacheHit) outFile.length() else 0L
+            if (cacheHit) {
+                VideoCache.trim(dir, VideoCache.mbToBytes(AppSettings.cacheLimitMb(this)), setOf(outFile.name))
+                VideoCache.touch(outFile)
             }
-            renderStatus()
-            val item = MediaItem.Builder()
-                .setMediaId("$generation:$episode")
-                .setUri(android.net.Uri.fromFile(outFile))
-                .build()
-            val source = androidx.media3.exoplayer.source.ProgressiveMediaSource.Factory(
-                androidx.media3.datasource.DefaultDataSource.Factory(this)
-            ).createMediaSource(item)
-            pendingSeekMs = startMs
-            player.setMediaSource(source)
-            player.prepare()
-            player.playWhenReady = foreground && resumeWhenForeground
-            player.setPlaybackSpeed(currentSpeed)
-            if (foreground) startPrefetch(episode, chaptersSnapshot)
+            cancellation.check()
+            val owner = closeSession
+            postPlayback(episode, generation, cancellation, onDiscard = { owner?.close() }) {
+                activeRemoteClose = owner
+                currentChapters = chapters
+                mediaQuality = quality
+                playingBytes = sizeBytes
+                playingFile = if (cacheHit) outFile else null
+                if (size != null && size.first > 0 && size.second > 0) {
+                    aspectRatio = size.second.toFloat() / size.first
+                    rememberAspectRatio(aspectRatio)
+                    applyVideoAspect()
+                }
+                stageNote = if (cacheHit) "本地缓存 · 读取中…" else "连接媒体…"
+                renderStatus()
+                // long: 真实 CDN 地址只留在会话内部，Media3 的错误和调试输出不应携带签名 URL。
+                val item = MediaItem.Builder().setMediaId("$generation:$episode")
+                    .setUri(if (cacheHit) android.net.Uri.fromFile(outFile) else android.net.Uri.parse("hongguo://media/current"))
+                    .build()
+                val session = remote
+                val factory = if (session != null) androidx.media3.datasource.DataSource.Factory { NativeVideoDataSource(session) }
+                    else androidx.media3.datasource.DefaultDataSource.Factory(this)
+                val source = androidx.media3.exoplayer.source.ProgressiveMediaSource.Factory(factory).createMediaSource(item)
+                if (BuildConfig.DEBUG) android.util.Log.d("PlaybackTrace", "source=${if (cacheHit) "local" else "range"} episode=$episode bytes=$sizeBytes")
+                pendingSeekMs = startMs
+                player.setMediaSource(source)
+                player.prepare()
+                player.playWhenReady = foreground && resumeWhenForeground
+                player.setPlaybackSpeed(currentSpeed)
+            }
+        } catch (e: Exception) {
+            closeSession?.close()
+            throw e
         }
     }
 
     /** long: 预取任务独立持有取消信号，迟到的结果不能覆盖另一集的预取状态。 */
-    private fun startPrefetch(episode: Int, knownChapters: List<String>? = null, retryRound: Int = 0) {
+    private fun startPrefetch(episode: Int, knownChapters: List<DirectClient.SeriesEpisode>? = null, retryRound: Int = 0) {
         val next = episode + 1
-        if (!foreground || !AppSettings.prefetchNext(this) || next > episodes || prefetchTarget == next) return
+        if (!foreground || !AppSettings.prefetchNext(this) || next > episodes || prefetchTarget == next ||
+            (prefetchReadyEpisode == next && VideoCache.isComplete(episodeCacheFile(next)))) return
         cancelPrefetch()
         val cancellation = TaskCancellation()
         prefetchCancellation = cancellation
@@ -848,6 +835,7 @@ class PlayerActivity : AppCompatActivity() {
                 // long: 接口层已消耗本轮重试预算；仅临时网络/服务故障延迟再试，永久错误不能循环下载。
                 when (e) {
                     is DirectClient.DirectException -> e.retryable
+                    is NewApiClient.ApiException -> e.kind in setOf(NewApiClient.ApiException.Kind.NETWORK, NewApiClient.ApiException.Kind.EMPTY)
                     is java.io.IOException -> true
                     else -> false
                 }
@@ -883,7 +871,7 @@ class PlayerActivity : AppCompatActivity() {
         seriesId: String,
         next: Int,
         context: android.content.Context,
-        knownChapters: List<String>?,
+        knownChapters: List<DirectClient.SeriesEpisode>?,
         startedAt: Long,
         cancellation: TaskCancellation
     ) {
@@ -894,20 +882,43 @@ class PlayerActivity : AppCompatActivity() {
         if (!cacheHit) {
             val (deviceId, installId) = DirectClient.identity(context)
             val chapters = knownChapters
-                ?: DirectClient.chapters(seriesId, deviceId, installId, cancellation)
-            if (next > chapters.size) throw DirectClient.DirectException("集数超出范围")
-            val media = DirectClient.media(chapters[next - 1], deviceId, installId, cancellation)
+                ?: NewApiClient.chapters(seriesId, deviceId, installId, cancellation)
+            val media = NewApiClient.playback(
+                seriesId, NewApiClient.episodeVideoId(chapters, next), deviceId = deviceId, installId = installId, cancellation = cancellation
+            )
             quality = media.quality
-            val total = DirectClient.contentLength(media.url, cancellation) ?: 0L
             postPrefetch(cancellation) {
                 prefetchQuality = media.quality
-                prefetchTotalBytes = total
+                prefetchTotalBytes = 0L
             }
-            DirectClient.decryptTo(media.url, media.keyHex, outFile, cancellation) { tmp ->
+            CacheDownload.write(outFile, cancellation, { tmp ->
                 postPrefetch(cancellation) {
                     prefetchTmp = tmp
                     main.removeCallbacks(prefetchTicker)
                     main.post(prefetchTicker)
+                }
+            }) { tmp, task ->
+                val remote = NativeRemoteVideo(media.url, if (media.encrypted) media.spadeA else null)
+                val registration = task.onCancel { remote.close() }
+                try {
+                    remote.prepare()
+                    val total = remote.total
+                    postPrefetch(cancellation) { prefetchTotalBytes = total }
+                    java.io.FileOutputStream(tmp).use { output ->
+                        var position = 0L
+                        while (position < total) {
+                            task.check()
+                            val length = minOf(512 * 1024L, total - position).toInt()
+                            val bytes = remote.read(position, length)
+                            if (bytes.isEmpty()) throw java.io.IOException("Range 预取提前结束")
+                            output.write(bytes)
+                            position += bytes.size
+                        }
+                        output.fd.sync()
+                    }
+                } finally {
+                    registration.close()
+                    remote.close()
                 }
             }
             com.duanju.player.core.CacheMeta.put(context, outFile, quality)
@@ -996,7 +1007,7 @@ class PlayerActivity : AppCompatActivity() {
         else -> String.format(java.util.Locale.US, "%.1fs", ms / 1000.0)
     }
 
-    /** 选集 / 相关 切换；相关页首次点击时才请求搜索接口。 */
+    /** long: 相关页按需请求明确的系列关系，避免播放时再抓取网页或按标题搜索。 */
     private fun showRelated(show: Boolean) {
         showingRelated = show
         if (show) {
@@ -1027,7 +1038,6 @@ class PlayerActivity : AppCompatActivity() {
     private fun loadRelated() {
         if (relatedLoading) return
         relatedLoading = true
-        val current = title
         relatedStatus.text = "加载中…"
         relatedStatus.isClickable = false
         relatedStatus.visibility = View.VISIBLE
@@ -1035,10 +1045,9 @@ class PlayerActivity : AppCompatActivity() {
         Thread {
             val result = runCatching {
                 val (deviceId, installId) = DirectClient.identity(this)
-                DirectClient.relatedSeasons(
-                    dramaId.substringAfter(':'), currentVideoId, deviceId, installId, current,
-                    cover.ifBlank { null }
-                )
+                val id = dramaId.substringAfter(':')
+                val current = NewApiClient.detail(id, deviceId, installId, relatedCancellation)
+                NewApiClient.seasons(id, deviceId, installId, current, relatedCancellation)
             }
             runOnUiThread {
                 if (isFinishing || isDestroyed) return@runOnUiThread

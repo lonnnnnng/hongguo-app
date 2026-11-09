@@ -21,6 +21,7 @@ import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import com.duanju.player.core.DirectClient
+import com.duanju.player.core.nativeapi.NewApiClient
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import java.util.concurrent.Executors
 
@@ -64,7 +65,7 @@ class LibraryFragment : Fragment() {
 
     internal var homePageLoader: (Context, Int, String, String?) -> DirectClient.HomePage = { context, pageOffset, pageSessionId, filter ->
         val (deviceId, installId) = DirectClient.identity(context)
-        DirectClient.homeTab(8, pageOffset, pageSessionId, filter, deviceId, installId)
+        NewApiClient.home(deviceId, installId)
     }
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View =

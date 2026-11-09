@@ -20,9 +20,6 @@ class SettingsFragment : Fragment() {
     private var cacheSize: TextView? = null
     private var cacheLimit: TextView? = null
     private var themeValue: TextView? = null
-    private var updateChecking = false
-    internal var fetchUpdate: () -> UpdateRelease? = { UpdateChecker.fetchLatest() }
-    private var updateThread: Thread? = null
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View =
         inflater.inflate(R.layout.fragment_settings, container, false)
@@ -81,11 +78,9 @@ class SettingsFragment : Fragment() {
             }.start()
         }
 
+        // long: 版本行只供核对安装版本，私有 Release 由用户手动下载安装。
         val version = view.findViewById<TextView>(R.id.version)
         version.text = "v${BuildConfig.VERSION_NAME}"
-        view.findViewById<View>(R.id.row_version).setOnClickListener {
-            checkUpdate(version)
-        }
 
         themeValue = view.findViewById(R.id.theme_value)
         renderTheme()
@@ -227,46 +222,6 @@ class SettingsFragment : Fragment() {
         android.widget.Toast.makeText(requireContext(), message, android.widget.Toast.LENGTH_SHORT).show()
     }
 
-    /** 点击版本行手动检查更新：有新版本弹窗，没有则提示已是最新。 */
-    private fun checkUpdate(version: TextView) {
-        if (!isAdded || updateChecking) return
-        val owner = view ?: return
-        val row = owner.findViewById<View>(R.id.row_version)
-        updateChecking = true
-        row.isEnabled = false
-        val label = "v${BuildConfig.VERSION_NAME}"
-        version.text = "检查中…"
-        updateThread = Thread {
-            val release = runCatching { fetchUpdate() }.getOrNull()
-            val context = context ?: return@Thread
-            activity?.runOnUiThread {
-                if (!isAdded || view !== owner) return@runOnUiThread
-                updateChecking = false
-                row.isEnabled = true
-                version.text = label
-                // long: 设置页用 hide/show 保留，后台检查结束时不能在首页或历史页突然弹出更新对话框。
-                if (isHidden || !isResumed) return@runOnUiThread
-                when {
-                    release == null -> AlertDialog.Builder(context)
-                        .setTitle("检查更新失败")
-                        .setMessage("无法获取最新版本，请稍后重试。")
-                        .setPositiveButton("知道了", null)
-                        .show()
-                    UpdateChecker.isNewer(release.version, BuildConfig.VERSION_NAME) ->
-                        showUpdateDialog(context, release)
-                    else -> AlertDialog.Builder(context)
-                        .setTitle("已是最新版本")
-                        .setMessage("当前版本 v${BuildConfig.VERSION_NAME}")
-                        .setPositiveButton("前往 GitHub 查看") { _, _ ->
-                            openUrl(context, release.pageUrl.ifEmpty { UpdateChecker.RELEASES_URL })
-                        }
-                        .setNegativeButton("知道了", null)
-                        .show()
-                }
-            }
-        }.also { it.start() }
-    }
-
     private fun renderSpeed(target: TextView) {
         val current = AppSettings.speed(requireContext())
         val index = speeds.indexOfFirst { it == current }.takeIf { it >= 0 } ?: 0
@@ -304,7 +259,6 @@ class SettingsFragment : Fragment() {
         cacheSize = null
         cacheLimit = null
         themeValue = null
-        updateChecking = false
         super.onDestroyView()
     }
 }

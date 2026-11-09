@@ -21,6 +21,7 @@ class MainActivity : AppCompatActivity() {
         setContentView(R.layout.activity_main)
         navItems = mapOf(
             "library" to NavEntry(findViewById(R.id.nav_item_home), R.id.nav_icon_home, R.id.nav_label_home),
+            "ranking" to NavEntry(findViewById(R.id.nav_item_ranking), R.id.nav_icon_ranking, R.id.nav_label_ranking),
             "history" to NavEntry(findViewById(R.id.nav_item_history), R.id.nav_icon_history, R.id.nav_label_history),
             "settings" to NavEntry(findViewById(R.id.nav_item_settings), R.id.nav_icon_settings, R.id.nav_label_settings)
         )
@@ -82,6 +83,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun create(tag: String): Fragment = when (tag) {
         "history" -> HistoryFragment()
+        "ranking" -> RankingFragment()
         "settings" -> SettingsFragment()
         else -> LibraryFragment()
     }

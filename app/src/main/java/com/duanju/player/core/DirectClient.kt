@@ -67,7 +67,9 @@ object DirectClient {
         val sessionId: String,
         val hasMore: Boolean,
         val filters: List<HomeFilter>,
-        val filterGroups: List<HomeFilterGroup> = emptyList()
+        val filterGroups: List<HomeFilterGroup> = emptyList(),
+        val rankVersion: String = "",
+        val rankFilterIds: String = ""
     )
 
     data class SeriesEpisode(

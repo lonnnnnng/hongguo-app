@@ -21,6 +21,7 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.duanju.player.core.DirectClient
 import com.duanju.player.core.TaskCancellation
+import com.duanju.player.core.nativeapi.NewApiClient
 import java.util.concurrent.Executors
 import java.util.concurrent.Future
 
@@ -51,7 +52,7 @@ class SearchActivity : AppCompatActivity() {
     private var submitted = false
     internal var searchItems: (String, TaskCancellation) -> List<DirectClient.HomeDrama> = { keyword, cancellation ->
         val (deviceId, installId) = DirectClient.identity(this)
-        DirectClient.searchHomeItems(keyword, deviceId, installId, cancellation)
+        NewApiClient.search(keyword, deviceId, installId, cancellation)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {

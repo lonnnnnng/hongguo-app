@@ -1,0 +1,304 @@
+package com.duanju.player.core.nativeapi
+
+import java.io.ByteArrayOutputStream
+import java.io.ByteArrayInputStream
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URI
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.After
+import org.junit.Before
+import org.junit.Test
+
+class NativeApiClientTest {
+    private val device = "1234567890123456789"
+    private val install = "9876543210987654321"
+
+    private var previousLogger: (String) -> Unit = {}
+    private var previousProfile: NativeApiProfile? = null
+    private lateinit var testProfile: NativeApiProfile
+
+    @Before fun silenceSafeDiagnostics() {
+        previousLogger = NewApiClient.diagnosticLogger
+        NewApiClient.diagnosticLogger = {}
+        previousProfile = NewApiClient.configuredProfile
+        testProfile = NativeApiProfile.parse(syntheticProfile().toString().toByteArray())
+        NewApiClient.configuredProfile = testProfile
+    }
+
+    @After fun restoreSafeDiagnostics() {
+        NewApiClient.diagnosticLogger = previousLogger
+        NewApiClient.configuredProfile = previousProfile
+    }
+
+    @Test fun signedPostUsesExactBodyAndNewHeaders() {
+        val body = "{\"video_id\":\"synthetic-vid\"}".toByteArray()
+        val signer = NativeSigner({ 1_800_500_000_000L }, { 0.25 },
+            mapOf("device_id" to device, "version_name" to "7.4.2.32"), "video", "app")
+        val request = signer.sign("https://example.invalid/test", mapOf("device_id" to device), body)
+        assertEquals(0, signer.branch(URI(request.url).rawQuery, body, 1_800_500_000))
+        assertEquals("video", request.headers["User-Agent"])
+        assertEquals(digest("MD5", body).hex().uppercase(), request.headers["x-ss-stub"])
+        assertEquals("application/json; charset=UTF-8", request.headers["Content-Type"])
+        assertEquals("1800500000", request.headers["x-khronos"])
+        assertTrue(request.headers.containsKey("x-medusa"))
+        assertTrue(request.headers.containsKey("x-helios"))
+        assertTrue(request.headers["x-argus"] != null)
+    }
+
+    @Test fun homeAndSearchParseVersionedCardModels() {
+        val seen = mutableListOf<URL>()
+        val previous = NewApiClient.openConnection
+        NewApiClient.openConnection = { url ->
+            seen += url
+            val payload = when {
+                url.path.contains("homepage") -> """{"code":0,"data":[{"cell_data":[{"video_data":[{"series_id":"12345","title":"首页短剧","cover":"https://img.invalid/a.jpg","episode_cnt":30}]}]}]}"""
+                else -> """{"code":0,"search_tabs":[{"tab_type":11,"data":[{"video_data":[{"series_id":"67890","title":"搜索短剧","cover":"https://img.invalid/b.jpg","episode_cnt":12}]}]}]}"""
+            }
+            FakeConnection(url, payload)
+        }
+        try {
+            val home = NewApiClient.home(device, install)
+            val search = NewApiClient.search("关键字", device, install)
+            assertEquals("12345", home.items.single().id)
+            assertEquals("https://img.invalid/a.jpg", home.items.single().cover)
+            assertEquals("67890", search.single().id)
+            assertEquals(0, search.single().rank)
+            assertEquals("/reading/bookapi/bookmall/homepage/v/", seen[0].path)
+            assertEquals("/reading/bookapi/search/tab/v/", seen[1].path)
+            assertEquals("26", query(seen[0])["tab_type"])
+            assertEquals("关键字", query(seen[1])["query"])
+        } finally {
+            NewApiClient.openConnection = previous
+        }
+    }
+
+    @Test fun differentInstallationsUseBundledIdentityForGetAndPost() {
+        val seen = mutableListOf<FakeConnection>()
+        val previous = NewApiClient.openConnection
+        NewApiClient.openConnection = { url ->
+            val payload = if (url.path.contains("search"))
+                """{"code":0,"search_tabs":[{"tab_type":11,"data":[]}]}"""
+            else """{"code":0,"data":{"12345":{"video_data":{"video_list":[{"vid":"first","vid_index":1}]}}}}"""
+            FakeConnection(url, payload).also { seen += it }
+        }
+        try {
+            NewApiClient.search("测试", "machine-a", "install-a")
+            NewApiClient.detail("12345", "machine-b", "install-b")
+            for (request in seen) {
+                val query = query(request.url)
+                assertEquals(testProfile.device, query.filterKeys { it in NativeApiProfile.fields })
+                assertEquals(testProfile.userAgent, request.getRequestProperty("User-Agent"))
+                assertTrue(query["ts"]!!.toLong() > 0)
+                assertTrue(request.getRequestProperty("x-medusa").isNotBlank())
+            }
+        } finally { NewApiClient.openConnection = previous }
+    }
+
+    @Test fun incompleteOrInvalidProfileDoesNotExposeValues() {
+        val invalid = listOf(
+            syntheticProfile().apply { getJSONObject("device").remove("klink_egdi") },
+            syntheticProfile().apply { getJSONObject("device").put("extra", "sensitive-placeholder") },
+            syntheticProfile().put("user_agent", "sensitive-placeholder\r\ninvalid"),
+            syntheticProfile().apply { getJSONObject("device").put("aid", "wrong") }
+        )
+        for (profile in invalid) {
+            val error = org.junit.Assert.assertThrows(IllegalStateException::class.java) {
+                NativeApiProfile.parse(profile.toString().toByteArray())
+            }
+            assertEquals("新版 API 内置 profile 无效", error.message)
+            assertEquals(null, error.cause)
+        }
+    }
+
+    @Test fun missingProfileNeverFallsBackToLocalRandomIdentity() {
+        val previous = NewApiClient.openConnection
+        NewApiClient.configuredProfile = null
+        NewApiClient.openConnection = { throw AssertionError("配置缺失时不应发出网络请求") }
+        try {
+            val error = org.junit.Assert.assertThrows(NewApiClient.ApiException::class.java) {
+                NewApiClient.search("测试", device, install)
+            }
+            assertEquals("新版 API 内置 profile 尚未加载", error.message)
+        } finally { NewApiClient.openConnection = previous }
+    }
+
+    private fun syntheticProfile(): JSONObject {
+        val fields = JSONObject()
+        NativeApiProfile.fields.forEach { fields.put(it, "synthetic") }
+        fields.put("aid", "8662").put("version_code", "74232").put("version_name", "7.4.2.32")
+            .put("device_id", "1111111111111111111").put("iid", "2222222222222222222")
+        return JSONObject().put("schema", 1).put("device", fields).put("user_agent", "synthetic-profile-UA")
+    }
+
+    @Test fun detailAndPlaybackUseTypedBodiesAndDecodeModel() {
+        val seen = mutableListOf<FakeConnection>()
+        val previous = NewApiClient.openConnection
+        NewApiClient.openConnection = { url ->
+            val payload = if (url.path.contains("multi_video_detail")) {
+                """{"code":0,"BaseResp":{"StatusCode":0},"data":{"12345":{"video_data":{"series_title":"测试剧","series_cover":"https://img.invalid/cover.jpg","episode_cnt":2,"video_list":[{"vid":"synthetic-vid","vid_index":1},{"vid":"second-vid","vid_index":2,"disable_play":true}]}}}}"""
+            } else {
+                val model = JSONObject().put("status", 10).put("video_duration", 120.0)
+                    .put("video_list", JSONArray().put(JSONObject()
+                        .put("video_meta", JSONObject().put("definition", "1080p").put("codec_type", "bytevc1"))
+                        .put("main_url", "https://cdn.invalid/video.mp4")
+                        .put("encrypt_info", JSONObject().put("encrypt", true)
+                            .put("encryption_method", "cenc-aes-ctr").put("spade_a", "synthetic-spade"))))
+                JSONObject().put("code", 0).put("BaseResp", JSONObject().put("StatusCode", 0))
+                    .put("data", JSONObject().put("video_model", model.toString())).toString()
+            }
+            FakeConnection(url, payload).also { seen += it }
+        }
+        try {
+            val detail = NewApiClient.detail("12345", device, install)
+            val chapters = NewApiClient.chapters("12345", device, install)
+            val playback = NewApiClient.playback("12345", "synthetic-vid", deviceId = device, installId = install)
+            assertEquals("测试剧", detail.title)
+            assertEquals("synthetic-vid", NewApiClient.episodeVideoId(chapters, 1))
+            org.junit.Assert.assertThrows(NewApiClient.ApiException::class.java) { NewApiClient.episodeVideoId(chapters, 2) }
+            assertEquals("https://cdn.invalid/video.mp4", playback.url)
+            assertEquals(1080, playback.quality)
+            assertEquals("synthetic-spade", playback.spadeA)
+            val detailBody = JSONObject(String(seen[0].body.toByteArray(), Charsets.UTF_8))
+            assertTrue(detailBody.optJSONObject("biz_param")?.opt("video_platform") is Int)
+            val playbackBody = JSONObject(String(seen[2].body.toByteArray(), Charsets.UTF_8))
+            assertEquals("synthetic-vid", playbackBody.optString("video_id"))
+            assertTrue(playbackBody.optJSONObject("biz_param")?.opt("need_all_video_definition") is Boolean)
+        } finally {
+            NewApiClient.openConnection = previous
+        }
+    }
+
+    @Test fun rankingCarriesServerPaginationContextAndStopsWithoutIt() {
+        val seen = mutableListOf<URL>()
+        val previous = NewApiClient.openConnection
+        NewApiClient.openConnection = { url ->
+            seen += url
+            val payload = if (query(url)["offset"] == "0") {
+                """{"code":0,"data":{"cell_view":{"cell_data":[{"cell_id":"rank-cell","video_data":[{"series_id":"12345","title":"榜单短剧"}]}]},"has_more":true,"next_offset":10,"session_id":"synthetic-session","rank_version":"synthetic-version"}}"""
+            } else """{"code":0,"data":{"cell_view":{"cell_data":[{"video_data":[{"series_id":"67890","title":"续页短剧"}]}]},"has_more":true,"next_offset":10}}"""
+            FakeConnection(url, payload)
+        }
+        try {
+            assertTrue(NewApiClient.ranking(0, device, install).hasMore)
+            val second = NewApiClient.ranking(10, device, install)
+            assertFalse(second.hasMore)
+            assertEquals(2, second.items.single().rank)
+            val nextQuery = query(seen[1])
+            assertEquals("10", nextQuery["offset"])
+            assertEquals("synthetic-session", nextQuery["session_id"])
+            assertEquals("synthetic-version", nextQuery["rank_version"])
+            assertEquals("12345", nextQuery["filter_ids"])
+            org.junit.Assert.assertThrows(NewApiClient.ApiException::class.java) { NewApiClient.ranking(99, device, install) }
+        } finally {
+            NewApiClient.openConnection = previous
+        }
+    }
+
+    @Test fun playbackFallsBackOnlyForEmptyOrIncompatiblePrimaryModel() {
+        checkFallback("")
+        checkFallback("""{"code":0,"data":{"video_model":"invalid-model"}}""")
+    }
+
+    private fun checkFallback(primary: String) {
+        val requests = mutableListOf<URL>()
+        val previous = NewApiClient.openConnection
+        NewApiClient.openConnection = { url ->
+            requests += url
+            val payload = when (requests.size) {
+                1 -> primary
+                2 -> JSONObject().put("code", 0).put("data", JSONObject().put("synthetic-vid",
+                    JSONObject().put("video_model", JSONObject().put("status", 10)
+                        .put("fallback_api", "https://vas-lf-x.snssdk.com/video/fplay/synthetic")))).toString()
+                else -> JSONObject().put("code", 0).put("video_info", JSONObject().put("data",
+                    JSONObject().put("video_list", JSONObject().put("1080p",
+                        JSONObject().put("main_url", "https://cdn.invalid/fallback.mp4")
+                            .put("codec_type", "bytevc1"))))).toString()
+            }
+            FakeConnection(url, payload)
+        }
+        try {
+            val playback = NewApiClient.playback("12345", "synthetic-vid", deviceId = device, installId = install)
+            assertEquals("https://cdn.invalid/fallback.mp4", playback.url)
+            assertEquals(listOf("/novel/player/video_model/v1/", "/novel/player/multi_video_model/v1/",
+                "/video/fplay/synthetic"), requests.map { it.path })
+            assertEquals("api5-normal-sinfonlinea.fqnovel.com", requests[0].host)
+            assertEquals("api5-normal-sinfonlineb.fqnovel.com", requests[1].host)
+            assertEquals("vas-lf-x.snssdk.com", requests[2].host)
+        } finally {
+            NewApiClient.openConnection = previous
+        }
+    }
+
+    @Test fun businessFailureDoesNotEnterCompatibilityFallback() {
+        var requests = 0
+        val previous = NewApiClient.openConnection
+        NewApiClient.openConnection = { url ->
+            requests++
+            FakeConnection(url, """{"code":101116,"message":"synthetic rejection"}""")
+        }
+        try {
+            try {
+                NewApiClient.playback("12345", "synthetic-vid", deviceId = device, installId = install)
+                throw AssertionError("业务失败必须立即返回")
+            } catch (e: NewApiClient.ApiException) {
+                assertEquals(NewApiClient.ApiException.Kind.BUSINESS, e.kind)
+            }
+            assertEquals(1, requests)
+        } finally {
+            NewApiClient.openConnection = previous
+        }
+    }
+
+    @Test fun explicitSeriesRelationKeepsDifferentTitlesAndDisabledSeasons() {
+        val previous = NewApiClient.openConnection
+        NewApiClient.openConnection = { url -> FakeConnection(url,
+            """{"code":0,"data":[{"video_data":[{"series_id":"1","title":"第一部","episode_cnt":20},{"series_id":"2","title":"独立副标题","episode_cnt":10,"disable_play":true}]}]}""") }
+        try {
+            val result = NewApiClient.seasons("1", device, install)
+            assertEquals(listOf("1", "2"), result.map { it.id })
+            assertTrue(result[0].playable)
+            assertFalse(result[1].playable)
+        } finally { NewApiClient.openConnection = previous }
+    }
+
+    @Test fun missingEpisodeDoesNotShiftLaterVideoAndMediaFailureDoesNotFallback() {
+        val chapters = listOf(com.duanju.player.core.DirectClient.SeriesEpisode(1, "first", 0, false),
+            com.duanju.player.core.DirectClient.SeriesEpisode(3, "third", 0, false))
+        assertEquals("third", NewApiClient.episodeVideoId(chapters, 3))
+        org.junit.Assert.assertThrows(NewApiClient.ApiException::class.java) { NewApiClient.episodeVideoId(chapters, 2) }
+        val previous = NewApiClient.openConnection
+        var count = 0
+        NewApiClient.openConnection = { url ->
+            count++
+            FakeConnection(url, """{"code":0,"data":{"video_model":{"status":10,"video_list":[]}}}""")
+        }
+        try {
+            val error = org.junit.Assert.assertThrows(NewApiClient.ApiException::class.java) {
+                NewApiClient.playback("1", "first", deviceId = device, installId = install)
+            }
+            assertEquals(NewApiClient.ApiException.Kind.MEDIA, error.kind)
+            assertEquals(1, count)
+        } finally { NewApiClient.openConnection = previous }
+    }
+
+    private fun query(url: URL): Map<String, String> = url.query.split('&').associate {
+        val pair = it.split('=', limit = 2)
+        java.net.URLDecoder.decode(pair[0], "UTF-8") to java.net.URLDecoder.decode(pair.getOrElse(1) { "" }, "UTF-8")
+    }
+
+    private class FakeConnection(url: URL, private val payload: String) : HttpURLConnection(url) {
+        val body = ByteArrayOutputStream()
+        override fun connect() = Unit
+        override fun disconnect() = Unit
+        override fun usingProxy() = false
+        override fun getOutputStream() = body
+        override fun getInputStream() = ByteArrayInputStream(payload.toByteArray(Charsets.UTF_8))
+        override fun getResponseCode() = 200
+    }
+}
