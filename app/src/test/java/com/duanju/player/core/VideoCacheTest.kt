@@ -87,13 +87,20 @@ class VideoCacheTest {
     }
 
     @Test
-    fun ignoresPartialAndNonVideoFiles() {
+    fun countsPartialFilesButKeepsNonVideoFilesOutsideTheBudget() {
         val a = file("1_1.mp4", 400, 1000)
         val tmp = file("1_2.mp4.tmp", 400, 500)
         val other = file("system-ca.pem", 400, 500)
         assertEquals(0L, VideoCache.trim(temp.root, 1000))
         assertTrue(a.exists() && tmp.exists() && other.exists())
-        assertEquals(400L, VideoCache.sizeBytes(temp.root))
+        assertEquals(800L, VideoCache.sizeBytes(temp.root))
+        VideoCache.protect(tmp).use {
+            assertEquals(400L, VideoCache.trim(temp.root, 400))
+            assertTrue(tmp.exists() && other.exists())
+            assertFalse(a.exists())
+        }
+        assertEquals(400L, VideoCache.trim(temp.root, 1))
+        assertFalse(tmp.exists())
     }
 
     @Test

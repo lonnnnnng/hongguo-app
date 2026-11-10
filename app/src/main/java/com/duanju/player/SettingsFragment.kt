@@ -172,7 +172,7 @@ class SettingsFragment : Fragment() {
         val context = context ?: return
         AlertDialog.Builder(context)
             .setTitle("播放缓存")
-            .setMessage("当前占用 ${cacheSize?.text ?: "-"}，仅统计已解密到本机的剧集。")
+            .setMessage("当前占用 ${cacheSize?.text ?: "-"}，包含完整剧集、播放分段和下载中的临时文件。")
             .setPositiveButton("清理缓存") { _, _ -> clearCache() }
             .setNegativeButton("取消", null)
             .show()

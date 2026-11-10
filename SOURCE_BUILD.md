@@ -1,8 +1,10 @@
 # 对应源码构建与安装
 
-本源码包对应 hongguo-app v0.1.40 / versionCode 26 和同名 Release APK。包含本项目的 BVC2 JNI/Java 层以及固定版本 librempeg 完整源码。源仓库继续保持私有。
+本源码包对应 hongguo-app v0.1.41 / versionCode 27 和同名 Release APK。包含本项目的 JNI/Java/Kotlin 层、固定版本完整 librempeg 源码、Mbed TLS 3.6.7 官方源码归档及全部项目补丁。源仓库继续保持私有。
 
-v0.1.40 已移除 FFmpegKitNext；缓存尺寸改由现有 MP4 Extractor 读取。BVC2 原生库、JNI 与 Surface 实现保持 v0.1.39 的发布基线，不包含针对模拟器的试验性 EGL 重建。当前链路见 [媒体链路说明](docs/playback-media-pipeline.md)。
+v0.1.41 将媒体 HTTPS/Range、CENC 解密及 MP4 转封装接入 librempeg，增加当前集共享分段缓存、后台补洞和播放优先调度。HEVC 仍使用 Android 硬解，ByteVC2 仍使用原生软解；不包含针对模拟器的试验性 EGL 重建，也不再依赖 FFmpegKitNext。验收边界见 [发布记录](docs/release-v0.1.41.md)，当前链路见 [原生媒体迁移](docs/librempeg-media-migration.md)。
+
+原始固定 librempeg 保持不修改，构建时在隔离副本应用 `tools/native/patches/`。`vendor/mbedtls-3.6.7.tar.bz2` 供构建离线读取，并由脚本核对固定 SHA-256。源码归档内 `SOURCE_REVISION.txt` 记录本项目及原生依赖版本。
 
 ## 环境
 
@@ -10,7 +12,7 @@ v0.1.40 已移除 FFmpegKitNext；缓存尺寸改由现有 MP4 Extractor 读取�
 - JDK 17
 - Android SDK Platform 35、Build Tools 36.0.0
 - Android NDK 28.2.13676358
-- Python 3、Git、Make
+- Python 3.12+、Git、Make、CMake、pkg-config
 
 配置 `ANDROID_HOME` 指向 Android SDK。Android Studio 安装 SDK Platform 35、Build Tools 36.0.0 和指定 NDK 后，可在 POSIX shell 中运行：
 
@@ -32,4 +34,4 @@ Gradle 从 `app/config/native-api-profile.json` 校验并打包相同 profile。
 adb install -r app/build/outputs/apk/release/app-release.apk
 ```
 
-本源码包中的 `licenses/`、`licenses/librempeg/`、`licenses/Media3-Apache-2.0.txt` 和 `THIRD_PARTY_NOTICES.md` 保留适用许可证、来源与修改说明。
+本源码包中的 `licenses/`、`licenses/librempeg/`、`licenses/mbedtls/`、`licenses/Media3-Apache-2.0.txt` 和 `THIRD_PARTY_NOTICES.md` 保留适用许可证、来源与修改说明。

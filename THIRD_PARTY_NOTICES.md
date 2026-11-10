@@ -33,3 +33,14 @@ SM3 摘要实现。
 `libs/bvc2/build-manifest.json`，对应 JNI 源码见 `app/src/main/cpp/`，重建脚本为
 `tools/native/build_bvc2.py`。分发时须同时提供固定版本上游源码、JNI/Java 源码、
 构建脚本及原有许可信息；不能仅提供下载链接代替对应源码交付。
+
+`app/src/main/cpp/media_session.cpp` 中 spade_a 派生由上述 Kotlin 实现移植，保留相同来源。
+v0.1.41 网络/CENC 链路使用同一固定版 librempeg 和 `tools/native/patches/` 的项目补丁；
+启用 libavformat HTTP、MOV/CENC 和 MP4 muxer，并合入同一个 APK 原生库。
+
+TLS 后端为 Mbed TLS 3.6.7，选择 Apache-2.0 许可，保留上游双许可原文于
+`licenses/mbedtls/LICENSE`。官方来源为
+https://github.com/Mbed-TLS/mbedtls/releases/tag/mbedtls-3.6.7 ，源码包 SHA-256 为
+`a7e8bcbec0e6f761b4af24f25677626b35f762f68eef79c08677a363212d11f6`。
+构建入口 `tools/native/build_tls.py` 校验此摘要。正式集成分发时须把对应 Mbed TLS
+源码、librempeg 原始源码、项目补丁和构建说明一并加入对应源码包。

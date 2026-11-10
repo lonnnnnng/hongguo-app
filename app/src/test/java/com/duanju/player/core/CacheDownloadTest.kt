@@ -14,6 +14,22 @@ import java.util.concurrent.TimeUnit
 class CacheDownloadTest {
     @get:Rule val temp = TemporaryFolder()
 
+    @Test fun pausableWriterHasNoWallClockDeadlineButStillHonorsCancellation() {
+        val out = File(temp.root, "paused.mp4")
+        val cancellation = TaskCancellation()
+        assertThrows(CancellationException::class.java) {
+            CacheDownload.write(out, cancellation, timeoutMs = 0) { file, task ->
+                file.writeText("partial")
+                assertFalse(task.isCancelled)
+                cancellation.cancel()
+                assertTrue(task.isCancelled)
+                task.check()
+            }
+        }
+        assertFalse(out.exists())
+        assertTrue(temp.root.listFiles()!!.isEmpty())
+    }
+
     @Test fun rangeWriterPublishesOnlyAfterCompletionAndCancellationCannotOverwrite() {
         val out = File(temp.root, "range.mp4")
         CacheDownload.write(out, TaskCancellation()) { file, task ->

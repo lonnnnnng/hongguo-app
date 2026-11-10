@@ -1,0 +1,2 @@
+# long: unified diff 的空白上下文行必须保留前导空格，否则补丁无法稳定应用。
+tools/native/patches/*.patch whitespace=-blank-at-eol

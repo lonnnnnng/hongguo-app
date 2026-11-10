@@ -25,15 +25,16 @@ object CacheDownload {
         val task = TaskCancellation()
         val registration = cancellation.onCancel { task.cancel() }
         val expired = AtomicBoolean(false)
-        val deadline = timer.schedule({ expired.set(true); task.cancel() }, timeoutMs, TimeUnit.MILLISECONDS)
+        // long: 可暂停的原生后台任务由每次网络请求的截止控制；暂停等待不消耗整集墙钟预算。
+        val deadline = if (timeoutMs > 0) timer.schedule({ expired.set(true); task.cancel() }, timeoutMs, TimeUnit.MILLISECONDS) else null
         var tmp: File? = null
         var protection: java.io.Closeable? = null
         val targetProtection = VideoCache.protect(outFile)
         try {
             task.check()
-            val file = File.createTempFile(outFile.name + ".", ".tmp", outFile.parentFile)
+            val (file, guard) = VideoCache.temporary(outFile.parentFile!!, outFile.name + ".")
             tmp = file
-            protection = VideoCache.protect(file)
+            protection = guard
             onTempFile(file)
             writer(file, task)
             task.check()
@@ -51,7 +52,7 @@ object CacheDownload {
             if (expired.get()) throw IOException("预取整体超时")
             throw e
         } finally {
-            deadline.cancel(false)
+            deadline?.cancel(false)
             registration.close()
             task.cancel()
             tmp?.delete()
@@ -68,8 +69,7 @@ object CacheDownload {
         start: (File, (String?) -> Unit) -> (() -> Unit)
     ) {
         cancellation.check()
-        val tmp = File.createTempFile(outFile.name + ".", ".tmp", outFile.parentFile)
-        val protection = VideoCache.protect(tmp)
+        val (tmp, protection) = VideoCache.temporary(outFile.parentFile!!, outFile.name + ".")
         val completed = CountDownLatch(1)
         val abandoned = AtomicBoolean(false)
         var error: String? = null

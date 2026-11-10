@@ -26,7 +26,8 @@ Debug 输出为 `app/build/outputs/apk/debug/app-debug.apk`。Release 输出为 
 ## 当前发布方式
 
 - 发布到私有 `hongguo-app` 仓库，包含正式签名 APK、对应源码归档与 SHA-256 清单。
-- 版本 `0.1.40` / versionCode `26`，保持 `com.duanju.player` 和原正式签名；本次变更与验收边界见 [release-v0.1.40.md](release-v0.1.40.md)。
+- 版本 `0.1.41` / versionCode `27`，保持 `com.duanju.player` 和原正式签名；本次变更与验收边界见 [release-v0.1.41.md](release-v0.1.41.md)。
 - 新版接口的共享 profile 已经用户确认内置；APK 与对应源码的接收者均可读取该配置，仓库保持私有。
 - 发布前运行单测、Debug/Release Lint、Debug/Release 构建，并核对旧版公开 APK 的签名证书。
 - 对应源码归档还包含 `vendor/librempeg/` 的固定版本源码及独立 Git 元数据，可直接执行 `python3 tools/native/build_bvc2.py --source vendor/librempeg` 重建。源码包中的 `SOURCE_BUILD.md` 记录构建与安装步骤。
+- v0.1.41 原生媒体迁移增加 `vendor/mbedtls-3.6.7.tar.bz2` 和 `tools/native/patches/` 的对应源码交付项；发布归档不得遗漏这两项。原生构建脚本验证 TLS 归档摘要并在隔离副本应用补丁。

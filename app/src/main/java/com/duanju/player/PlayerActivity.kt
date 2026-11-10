@@ -36,6 +36,10 @@ import com.duanju.player.core.nativeapi.NativeRemoteVideo
 import com.duanju.player.core.nativeapi.NativeVideoDataSource
 import com.duanju.player.core.nativeapi.NewApiClient
 import com.duanju.player.playback.CachedVideoSize
+import com.duanju.player.playback.LibrempegMedia
+import com.duanju.player.playback.LibrempegSession
+import com.duanju.player.playback.MediaTrustRoots
+import com.duanju.player.playback.CurrentEpisodeCache
 import java.io.File
 import java.io.Closeable
 import java.util.concurrent.Executors
@@ -95,6 +99,10 @@ class PlayerActivity : AppCompatActivity() {
     private var playFuture: Future<*>? = null
     private var cacheProtection: Closeable? = null
     private var activeRemoteClose: Closeable? = null
+    private var currentCache: CurrentEpisodeCache? = null
+    private var nativePlayback = false
+    private var backgroundMediaAllowed = false
+    private var waitingForPrefetch = false
     private var currentChapters: List<DirectClient.SeriesEpisode>? = null
     private val relatedCancellation = TaskCancellation()
     private var foreground = false
@@ -221,6 +229,7 @@ class PlayerActivity : AppCompatActivity() {
         player.setPlaybackSpeed(currentSpeed)
         player.addListener(object : Player.Listener {
             override fun onPlaybackStateChanged(playbackState: Int) {
+                updateMediaPriority()
                 when (playbackState) {
                     Player.STATE_READY -> {
                         if (player.currentMediaItem?.mediaId != "$playGeneration:$selectedEpisode") return
@@ -239,6 +248,13 @@ class PlayerActivity : AppCompatActivity() {
                             if (generation == playGeneration && foreground && playback.playingEpisode == selectedEpisode) onEpisodeEnded()
                         }
                     }
+                }
+            }
+
+            override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
+                if (reason == Player.DISCONTINUITY_REASON_SEEK && nativePlayback) {
+                    backgroundMediaAllowed = false
+                    LibrempegSession.allowBackground(false)
                 }
             }
 
@@ -268,6 +284,8 @@ class PlayerActivity : AppCompatActivity() {
                     diagnostics.firstFrameDisposition(true, generation)
                     if (BuildConfig.DEBUG) android.util.Log.d("PlaybackTrace", "firstFrame episode=$selectedEpisode position=${player.currentPosition}")
                     renderStatus()
+                    currentCache?.start()
+                    updateMediaPriority()
                     // long: 当前集先出画面再预取，避免两个媒体请求争抢首次起播带宽。
                     if (foreground) startPrefetch(selectedEpisode, currentChapters)
                 }
@@ -398,7 +416,8 @@ class PlayerActivity : AppCompatActivity() {
         diagnostics.snapshot("resume")
         // long: 首次进入仍允许已发起的首集准备流程启动；后台暂停标记为 false 时，回前台继续保持暂停。
         if (!resumeWhenForeground) player.playWhenReady = false
-        if (playback.playingEpisode == selectedEpisode) startPrefetch(selectedEpisode)
+        updateMediaPriority()
+        if (stageReady && playback.playingEpisode == selectedEpisode) startPrefetch(selectedEpisode)
     }
 
     override fun onPause() {
@@ -408,6 +427,7 @@ class PlayerActivity : AppCompatActivity() {
         // long: 离开播放页保留用户的暂停意图，下载完成也不能在后台自行发声或连播。
         resumeWhenForeground = false
         player.pause()
+        updateMediaPriority()
         diagnostics.snapshot("pause")
     }
 
@@ -422,6 +442,8 @@ class PlayerActivity : AppCompatActivity() {
         playFuture?.cancel(true)
         activeRemoteClose?.close()
         activeRemoteClose = null
+        currentCache = null
+        if (nativePlayback) LibrempegSession.allowBackground(true)
         cancelPrefetch()
         executor.shutdownNow()
         prefetchExecutor.shutdownNow()
@@ -693,6 +715,7 @@ class PlayerActivity : AppCompatActivity() {
         playFuture?.cancel(true)
         activeRemoteClose?.close()
         activeRemoteClose = null
+        currentCache = null
         currentChapters = null
         player.stop()
         player.clearMediaItems()
@@ -705,7 +728,11 @@ class PlayerActivity : AppCompatActivity() {
         resumeWhenForeground = true
         playerView.hideController()
         val waiting = if (prefetchTarget == episode) prefetchFuture else null
+        waitingForPrefetch = waiting != null
         if (waiting == null) cancelPrefetch()
+        // long: 选中正在预取的集会等待成品，此时必须放行该任务，否则首帧门槛形成互等。
+        if (nativePlayback) LibrempegSession.allowBackground(waiting != null)
+        backgroundMediaAllowed = waiting != null
         updateFullscreenEpisode()
         episodeAdapter.setSelected(episode)
         syncGroup(episode)
@@ -750,6 +777,7 @@ class PlayerActivity : AppCompatActivity() {
         stageTmp = null
         loading.visibility = View.GONE
         failureMessage = message
+        updateMediaPriority()
         playbackError.visibility = View.VISIBLE
         renderStatus()
     }
@@ -771,6 +799,8 @@ class PlayerActivity : AppCompatActivity() {
         var chapters: List<DirectClient.SeriesEpisode>? = null
         var quality = com.duanju.player.core.CacheMeta.get(this, outFile)?.first ?: 0
         var remote: NativeRemoteVideo? = null
+        var nativeMedia: LibrempegMedia? = null
+        var episodeCache: CurrentEpisodeCache? = null
         var closeSession: Closeable? = null
         try {
             if (!cacheHit) {
@@ -784,11 +814,29 @@ class PlayerActivity : AppCompatActivity() {
                 val media = NewApiClient.playback(seriesId, videoId, deviceId = deviceId,
                     installId = installId, cancellation = cancellation)
                 quality = media.quality
-                val session = NativeRemoteVideo(media.url, if (media.encrypted) media.spadeA else null)
-                remote = session
-                val registration = cancellation.onCancel { session.close() }
-                closeSession = Closeable { registration.close(); session.close() }
-                session.prepare()
+                if (BuildConfig.LIBREMPEG_MEDIA) {
+                    LibrempegSession.allowBackground(false)
+                    val trust = MediaTrustRoots.snapshot(this).absolutePath
+                    val cache = CurrentEpisodeCache.create(this, outFile, media.url,
+                        if (media.encrypted) media.spadeA else null, trust, quality) { file ->
+                        postPlayback(episode, generation, cancellation) {
+                            playingBytes = file.length()
+                            renderStatus()
+                        }
+                    }
+                    episodeCache = cache
+                    val session = LibrempegMedia(media.url, if (media.encrypted) media.spadeA else null,
+                        trust, cache?.range)
+                    nativeMedia = session
+                    val registration = cancellation.onCancel { session.close(); cache?.close() }
+                    closeSession = Closeable { registration.close(); session.close(); cache?.close() }
+                } else {
+                    val session = NativeRemoteVideo(media.url, if (media.encrypted) media.spadeA else null)
+                    remote = session
+                    val registration = cancellation.onCancel { session.close() }
+                    closeSession = Closeable { registration.close(); session.close() }
+                    session.prepare()
+                }
             }
             cancellation.check()
             // long: 索引探测仍有磁盘读取开销，留在准备线程，不能阻塞界面首帧和选集操作。
@@ -802,6 +850,10 @@ class PlayerActivity : AppCompatActivity() {
             val owner = closeSession
             postPlayback(episode, generation, cancellation, onDiscard = { owner?.close() }) {
                 activeRemoteClose = owner
+                currentCache = episodeCache
+                waitingForPrefetch = false
+                if (nativeMedia != null) nativePlayback = true
+                updateMediaPriority()
                 currentChapters = chapters
                 mediaQuality = quality
                 playingBytes = sizeBytes
@@ -825,9 +877,10 @@ class PlayerActivity : AppCompatActivity() {
                     arrayOf(com.duanju.player.playback.mp4.Mp4Extractor(
                         androidx.media3.extractor.text.SubtitleParser.Factory.UNSUPPORTED))
                 }
-                val source = androidx.media3.exoplayer.source.ProgressiveMediaSource.Factory(factory, extractors).createMediaSource(item)
+                val source = nativeMedia?.source(item)
+                    ?: androidx.media3.exoplayer.source.ProgressiveMediaSource.Factory(factory, extractors).createMediaSource(item)
                 diagnostics.sourceReady(cacheHit, quality, if (cacheHit) sizeBytes else session?.total ?: 0L)
-                if (BuildConfig.DEBUG) android.util.Log.d("PlaybackTrace", "source=${if (cacheHit) "local" else "range"} episode=$episode bytes=$sizeBytes")
+                android.util.Log.i("PlaybackTrace", "source=${if (cacheHit) "local" else if (nativeMedia != null) "librempeg" else "range"} episode=$episode bytes=$sizeBytes")
                 pendingSeekMs = startMs
                 player.setMediaSource(source)
                 player.prepare()
@@ -926,7 +979,21 @@ class PlayerActivity : AppCompatActivity() {
                     main.removeCallbacks(prefetchTicker)
                     main.post(prefetchTicker)
                 }
-            }) { tmp, task ->
+            }, timeoutMs = if (BuildConfig.LIBREMPEG_MEDIA) 0 else java.util.concurrent.TimeUnit.MINUTES.toMillis(10)) { tmp, task ->
+                if (BuildConfig.LIBREMPEG_MEDIA) {
+                    LibrempegSession().use { session ->
+                        task.onCancel { session.cancel() }.use {
+                            session.open(media.url, if (media.encrypted) media.spadeA else null,
+                                MediaTrustRoots.snapshot(context).absolutePath, null, true)
+                            val total = org.json.JSONObject(session.metadata()).optLong("totalBytes")
+                            postPrefetch(cancellation) { prefetchTotalBytes = total }
+                            session.remux(tmp.absolutePath)
+                            task.check()
+                            // long: muxer 关闭完整 MP4 后再刷盘，已有 CacheDownload 的取消锁控制最终发布。
+                            java.io.RandomAccessFile(tmp, "rw").use { it.fd.sync() }
+                        }
+                    }
+                } else {
                 val remote = NativeRemoteVideo(media.url, if (media.encrypted) media.spadeA else null)
                 val registration = task.onCancel { remote.close() }
                 try {
@@ -948,6 +1015,7 @@ class PlayerActivity : AppCompatActivity() {
                 } finally {
                     registration.close()
                     remote.close()
+                }
                 }
             }
             com.duanju.player.core.CacheMeta.put(context, outFile, quality)
@@ -1130,6 +1198,14 @@ class PlayerActivity : AppCompatActivity() {
             val position = if (::player.isInitialized) player.currentPosition / 1000 else 0
             val duration = if (::player.isInitialized && player.duration > 0) player.duration / 1000 else 0
             text.append(" · ${position}s / ${duration}s")
+            val cache = currentCache
+            val progress = cache?.progress()
+            when {
+                cache?.state == "complete" || playingFile != null -> text.append(" · 已缓存")
+                cache?.state == "failed" || progress?.getOrNull(2) == 1L -> text.append(" · 缓存未完成")
+                cache?.state == "finalizing" -> text.append(" · 缓存整理中")
+                progress != null && progress[1] > 0 -> text.append(" · 缓存${(progress[0] * 100 / progress[1]).coerceAtMost(99)}%")
+            }
         } else {
             if (stageNote.isNotEmpty()) text.append(" · ").append(stageNote)
             if (stagePercent >= 0) {
@@ -1189,6 +1265,14 @@ class PlayerActivity : AppCompatActivity() {
 
     private val ticker = object : Runnable {
         override fun run() {
+            updateMediaPriority()
+            if (currentCache != null) {
+                renderStatus()
+                // long: 原始稀疏文件及转封装临时文件也参与容量统计，保护仍在使用的文件并淘汰旧缓存。
+                val dir = VideoCache.dir(this@PlayerActivity)
+                val limit = VideoCache.mbToBytes(AppSettings.cacheLimitMb(this@PlayerActivity))
+                executor.submit { VideoCache.trim(dir, limit) }
+            }
             if (::player.isInitialized && player.isPlaying) {
                 renderStatus()
                 // 状态行每秒刷新，进度每 5 秒落库一次，避免每秒重写历史 JSON
@@ -1196,6 +1280,17 @@ class PlayerActivity : AppCompatActivity() {
             }
             main.postDelayed(this, 1000)
         }
+    }
+
+    /** long: 首帧前、缓冲或后台时让下载退让；恢复至少五秒缓冲后才继续，避免门槛附近反复抢占。 */
+    private fun updateMediaPriority() {
+        if (!nativePlayback || !::player.isInitialized) return
+        val allowed = waitingForPrefetch || (foreground && stageReady && failureMessage == null &&
+            (player.playbackState == Player.STATE_ENDED ||
+                (player.playbackState == Player.STATE_READY && (!player.playWhenReady ||
+                    player.totalBufferedDuration >= if (backgroundMediaAllowed) 2000 else 5000))))
+        backgroundMediaAllowed = allowed
+        LibrempegSession.allowBackground(allowed)
     }
 
     private fun startPositionTicker() {

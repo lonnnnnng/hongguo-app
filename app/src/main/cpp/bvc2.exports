@@ -1,4 +1,4 @@
 {
-  global: JNI_OnLoad; Java_com_duanju_player_playback_Bvc2Native_*;
+  global: JNI_OnLoad; Java_com_duanju_player_playback_Bvc2Native_*; Java_com_duanju_player_playback_LibrempegSession_*;
   local: *;
 };

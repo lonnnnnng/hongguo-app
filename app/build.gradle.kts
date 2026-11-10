@@ -45,6 +45,9 @@ val verifyBvc2Library = tasks.register("verifyBvc2Library") {
     val bridge = rootProject.file("app/src/main/cpp/bvc2_jni.cpp")
     val surface = rootProject.file("app/src/main/cpp/bvc2_surface.h")
     inputs.files(manifest, library, bridge, surface)
+    inputs.files(rootProject.fileTree("app/src/main/cpp"), rootProject.fileTree("tools/native") {
+        include("*.py", "patches/*.patch")
+    })
     doLast {
         val expected = JsonSlurper().parse(manifest) as Map<*, *>
         fun hash(file: File) = MessageDigest.getInstance("SHA-256")
@@ -52,6 +55,10 @@ val verifyBvc2Library = tasks.register("verifyBvc2Library") {
         // long: 修改 JNI 后必须重建对应二进制，防止源码与随包解码器发生漂移。
         check(hash(library) == expected["sha256"] && hash(bridge) == expected["jniSha256"] && hash(surface) == expected["surfaceSha256"]) {
             "ByteVC2 产物与源码不匹配，请运行 python3 tools/native/build_bvc2.py"
+        }
+        val sourceHashes = expected["sourceSha256"] as? Map<*, *> ?: error("原生媒体库缺少源码清单，请重建")
+        sourceHashes.forEach { (path, digest) ->
+            check(hash(rootProject.file(path.toString())) == digest) { "原生媒体源码已变化：$path，请重建媒体库" }
         }
     }
 }
@@ -71,8 +78,10 @@ android {
         applicationId = "com.duanju.player"
         minSdk = 24
         targetSdk = 34
-        versionCode = 26
-        versionName = "0.1.40"
+        versionCode = 27
+        versionName = "0.1.41"
+        // long: 迁移验收期间保留编译时对照入口，默认走原生媒体链路，避免静默失败回退掩盖问题。
+        buildConfigField("boolean", "LIBREMPEG_MEDIA", providers.gradleProperty("hongguoNativeMedia").orElse("true").get())
     }
 
     buildFeatures {

@@ -11,3 +11,5 @@
 # long: JNI 入口名称和签名需要保持稳定，Release 也使用同一套软解实现。
 -keep class com.duanju.player.playback.Bvc2Native { *; }
 -keep class com.duanju.player.playback.Bvc2OutputBuffer { *; }
+-keep class com.duanju.player.playback.LibrempegSession { *; }
+-keep class com.duanju.player.playback.LibrempegSession$Packet { *; }

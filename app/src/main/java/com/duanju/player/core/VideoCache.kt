@@ -7,7 +7,7 @@ import java.io.IOException
 import java.util.Locale
 
 /**
- * 播放缓存目录（整集解密后的 mp4）的大小统计与 LRU 清理。
+ * long: 播放缓存目录的大小统计与 LRU 清理同时覆盖完整 MP4 和原始分段/转封装临时文件。
  *
  * 文件按 `${seriesId}_$episode.mp4` 命名，最后修改时间充当"最近访问时间"：
  * 播放命中缓存时调用 [touch] 刷新，清理时从最旧的开始删。
@@ -21,6 +21,13 @@ object VideoCache {
     fun dir(context: Context): File = File(context.cacheDir, "direct").apply { mkdirs() }
 
     fun isComplete(file: File): Boolean = file.isFile && file.length() > 0L
+
+    @Synchronized
+    fun temporary(dir: File, prefix: String): Pair<File, Closeable> {
+        // long: 临时文件已纳入 LRU，创建和保护必须与清理共用锁，不能暴露尚未登记保护的空档。
+        val file = File.createTempFile(prefix, ".tmp", dir)
+        return file to protect(file)
+    }
 
     /** long: 完整缓存不依赖任何上游接口；下载分支必须产生成品，残片不能被误判为命中。 */
     fun ensureAvailable(file: File, download: () -> Unit): Boolean {
@@ -46,7 +53,7 @@ object VideoCache {
         }
     }
 
-    /** 当前缓存占用（只统计成品 mp4，不含下载中的 .tmp）。 */
+    /** long: 原始分段与转封装临时文件也占磁盘，必须和完整 MP4 共用容量及 LRU。 */
     fun sizeBytes(context: Context): Long = sizeBytes(dir(context))
 
     fun sizeBytes(dir: File): Long = cachedFiles(dir).sumOf { it.length() }
@@ -94,7 +101,7 @@ object VideoCache {
     }
 
     private fun cachedFiles(dir: File): List<File> =
-        dir.listFiles()?.filter { it.isFile && it.name.endsWith(".mp4") } ?: emptyList()
+        dir.listFiles()?.filter { it.isFile && (it.name.endsWith(".mp4") || it.name.endsWith(".tmp")) } ?: emptyList()
 
     /** 单个文件大小展示（保留一位小数，例如 `8.1 MB`）。 */
     fun formatSize(bytes: Long): String = when {

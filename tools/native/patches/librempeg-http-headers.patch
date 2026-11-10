@@ -1,0 +1,48 @@
+--- a/libavformat/http.c
++++ b/libavformat/http.c
+@@ -82,6 +82,7 @@
+     char *headers;
+     char *mime_type;
+     char *http_version;
++    char *hongguo_response_headers;
+     char *user_agent;
+     char *referer;
+     char *content_type;
+@@ -231,6 +232,8 @@
+     { "resource", "The resource requested by a client", OFFSET(resource), AV_OPT_TYPE_STRING, { .str = NULL }, 0, 0, E },
+     { "reply_code", "The http status code to return to a client", OFFSET(reply_code), AV_OPT_TYPE_INT, { .i64 = 200}, INT_MIN, 599, E},
+     { "short_seek_size", "Threshold to favor readahead over seek.", OFFSET(short_seek_size), AV_OPT_TYPE_INT, { .i64 = 0 }, 0, INT_MAX, D },
++    /* long: 由调用方在交付字节前核对 Range 响应，不依赖内部推断的可 seek 标记。 */
++    { "hongguo_response_headers", "Export bounded response headers", OFFSET(hongguo_response_headers), AV_OPT_TYPE_STRING, { .str = NULL }, 0, 0, AV_OPT_FLAG_EXPORT | AV_OPT_FLAG_READONLY },
+     { "max_redirects", "Maximum number of redirects", OFFSET(max_redirects), AV_OPT_TYPE_INT, { .i64 = MAX_REDIRECTS }, 0, INT_MAX, D },
+     { NULL }
+ };
+@@ -1661,6 +1664,20 @@
+ 
+         av_log(h, AV_LOG_TRACE, "header='%s'\n", line);
+ 
++        /* long: 只导出有界头部供原生会话严格校验，禁止将超大响应头积累到内存。 */
++        {
++            size_t old_size = s->hongguo_response_headers ? strlen(s->hongguo_response_headers) : 0;
++            size_t line_size = strlen(line);
++            char *headers;
++            if (old_size + line_size + 2 > 65536)
++                return AVERROR_INVALIDDATA;
++            headers = av_realloc(s->hongguo_response_headers, old_size + line_size + 3);
++            if (!headers)
++                return AVERROR(ENOMEM);
++            s->hongguo_response_headers = headers;
++            memcpy(headers + old_size, line, line_size);
++            memcpy(headers + old_size + line_size, "\r\n", 3);
++        }
+         err = process_line(h, line, s->line_count, &parsed_http_code);
+         if (err < 0) {
+             if (parsed_http_code) {
+@@ -1907,6 +1924,7 @@
+         goto done;
+     }
+ 
++    av_freep(&s->hongguo_response_headers);
+     /* wait for header */
+     int64_t latency = av_gettime();
+     err = http_read_header(h);
