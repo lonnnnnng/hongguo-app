@@ -482,11 +482,8 @@ class PlayerActivity : AppCompatActivity() {
         for (i in 0 until groupsBox.childCount) {
             val chip = groupsBox.getChildAt(i) as TextView
             val isSelected = chip.text.toString() == EpisodeGroups.label(range)
-            // long: 播放时切换分组延续首页/详情的选择态，避免换页后选中含义和颜色发生变化。
+            // long: 分组选择只更新状态，不重设背景和 padding，两页共用紧凑的30dp可见底色。
             chip.isSelected = isSelected
-            chip.setBackgroundResource(if (isSelected) R.drawable.bg_group_chip_selected else R.drawable.bg_group_chip_normal)
-            // long: 背景内缩只改变可见高度，切换选择态后仍保留原胶囊的文字留白。
-            chip.setPadding(dp(13), 0, dp(13), 0)
             chip.setTextColor(
                 androidx.core.content.ContextCompat.getColor(this,
                     if (isSelected) R.color.choice_selected_foreground else R.color.choice_foreground)

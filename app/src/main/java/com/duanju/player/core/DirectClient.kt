@@ -55,7 +55,13 @@ object DirectClient {
         val intro: String,
         val subTitles: List<String>,
         val category: String,
-        val list: List<SeriesEpisode>
+        val list: List<SeriesEpisode>,
+        val episodeText: String = "",
+        val hotValue: String = "",
+        val score: String = "",
+        val stats: List<String> = emptyList(),
+        val label: String = "",
+        val roles: String = ""
     )
 
     private val random = SecureRandom()

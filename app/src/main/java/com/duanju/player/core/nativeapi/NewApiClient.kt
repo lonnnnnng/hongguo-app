@@ -23,8 +23,6 @@ import org.json.JSONObject
 object NewApiClient {
     private const val HOST_A = "https://api5-normal-sinfonlinea.fqnovel.com"
     private const val HOST_B = "https://api5-normal-sinfonlineb.fqnovel.com"
-    private data class RankingCursor(val sessionId: String, val rankVersion: String, val filterIds: String)
-    private val rankingCursors = LinkedHashMap<Int, RankingCursor>()
     internal var openConnection: (URL) -> HttpURLConnection = { it.openConnection() as HttpURLConnection }
     internal var diagnosticLogger: (String) -> Unit = { Log.w("NewApiClient", it) }
     @Volatile internal var configuredProfile: NativeApiProfile? = null
@@ -95,71 +93,51 @@ object NewApiClient {
         return cards(JSONObject().put("video_data", doc.optJSONObject("data")?.optJSONArray("video_data") ?: JSONArray()))
     }
 
-    fun ranking(offset: Int, deviceId: String, installId: String, cancellation: TaskCancellation? = null): DirectClient.HomePage {
-        require(offset in 0..10000)
+    fun rankingPage(selection: RankingSelection = RankingSelection(), cursor: RankingCursor? = null,
+        cancellation: TaskCancellation? = null): RankingPage {
+        require(selection.category.matches(Regex("[A-Za-z0-9_]{1,80}")))
+        require(selection.board.isEmpty() || selection.board.matches(Regex("[A-Za-z0-9_]{1,80}")))
+        require(selection.panelFilter.isEmpty() || selection.panelFilter.matches(Regex("[A-Za-z0-9_]{1,80}")))
+        require(cursor == null || (cursor.selection == selection && cursor.offset in 1..10000))
         val params = linkedMapOf(
             "user_is_login" to "0", "client_template" to "2", "sub_genre" to "0",
             "unlimited_selector_change_type" to "2", "related_book_id" to "0", "screen_width_px" to "1280",
-            "inner_algo" to "0", "category_id" to "0", "selected_items" to "all", "tab_type" to "26",
+            "inner_algo" to "0", "category_id" to "0", "selected_items" to selection.category, "tab_type" to "26",
             "ecom_category_id" to "0", "idol_tag_id" to "0", "genre" to "0", "limit" to "0",
             "tag_id" to "0", "ecom_refresh_type" to "0", "inner_category_id" to "0", "pad_column_cover" to "0",
             "cell_id" to "7470092475068071998", "sub_tag_id" to "0", "rank_sub_info_id" to "0",
             "cell_sub_id" to "0", "genre_type" to "0", "page" to "0", "client_req_type" to "2",
-            "sub_selected_items" to "ranklist_hot_play_sc", "offset" to offset.toString()
+            "panel_selected_items" to selection.panelFilter,
+            "sub_selected_items" to selection.board, "offset" to (cursor?.offset ?: 0).toString()
         )
-        synchronized(rankingCursors) {
-            if (offset == 0) rankingCursors.clear()
-            else {
-                val cursor = rankingCursors[offset]
-                    ?: throw ApiException("榜单分页已失效，请刷新", ApiException.Kind.STRUCTURE)
-                params["session_id"] = cursor.sessionId
-                params["rank_version"] = cursor.rankVersion
-                params["filter_ids"] = cursor.filterIds
-            }
+        cursor?.let {
+            params["session_id"] = it.session
+            params["rank_version"] = it.version
+            params["filter_ids"] = it.filterIds
         }
-        val doc = call("/reading/bookapi/bookmall/cell/change/v/", params, null,
-            deviceId, installId, cancellation)
+        val doc = call("/reading/bookapi/bookmall/cell/change/v/", params, null, "", "", cancellation)
         val data = doc.optJSONObject("data") ?: throw ApiException("新版榜单缺少 data", ApiException.Kind.STRUCTURE)
-        val cell = data.optJSONObject("cell_view") ?: throw ApiException("新版榜单缺少 cell_view", ApiException.Kind.STRUCTURE)
-        // long: 首屏可有 12 条而 next_offset 为 10，展示序号须按已展示 ID 数量接续。
-        val shownCount = params["filter_ids"].orEmpty().split(',').count(String::isNotBlank)
-        val items = cards(cell.optJSONArray("cell_data") ?: JSONArray()).mapIndexed { index, item ->
-            item.copy(rank = item.rank.takeIf { it > 0 } ?: shownCount + index + 1)
-        }
-        val next = data.optInt("next_offset", offset)
-        val responseHasMore = data.optBoolean("has_more", false) && next > offset
-        val rankVersion = data.optString("rank_version")
-        val sessionId = data.optString("session_id")
-        // long: filter_ids 是已展示的剧 ID，不是榜单容器 cell_id；后续页必须累计去重。
-        val filterIds = data.optString("filter_ids").ifBlank {
-            (params["filter_ids"].orEmpty().split(',') + items.map { it.id })
-                .filter(String::isNotBlank).distinct().joinToString(",")
-        }
-        val hasMore = responseHasMore && sessionId.isNotBlank() && rankVersion.isNotBlank() && filterIds.isNotBlank()
-        if (hasMore) {
-            synchronized(rankingCursors) { rankingCursors[next] = RankingCursor(sessionId, rankVersion, filterIds) }
-        }
-        return DirectClient.HomePage(items, if (hasMore) next else offset, sessionId, hasMore,
-            emptyList(), emptyList(), rankVersion, filterIds)
+        return RankingResponse.parse(data, selection, cursor)
     }
 
-    fun search(keyword: String, deviceId: String, installId: String, cancellation: TaskCancellation? = null): List<DirectClient.HomeDrama> {
+    fun search(keyword: String, deviceId: String, installId: String, cancellation: TaskCancellation? = null): List<DirectClient.HomeDrama> =
+        searchPage(keyword, cancellation = cancellation).items.map { it.drama }
+
+    fun searchPage(keyword: String, cursor: SearchCursor? = null, cancellation: TaskCancellation? = null): SearchPage {
         val q = keyword.trim()
         require(q.isNotEmpty() && q.length <= 100)
+        require(cursor == null || (cursor.keyword == q && cursor.offset in 1..10000 &&
+            cursor.searchId.isNotBlank() && cursor.passback.isNotBlank()))
         val params = linkedMapOf(
-            "query" to q, "tab_type" to "11", "tab_name" to "store", "offset" to "0",
+            "query" to q, "tab_type" to "11", "tab_name" to "store", "offset" to (cursor?.offset ?: 0).toString(),
             "count" to "20", "search_source" to "1", "clicked_content" to "page_search_button",
             "bookshelf_search_plan" to "4", "bookstore_tab" to "8"
         )
-        val doc = call("/reading/bookapi/search/tab/v/", params, null,
-            deviceId, installId, cancellation)
-        val tabs = doc.optJSONArray("search_tabs")
-            ?: doc.optJSONObject("data")?.optJSONArray("search_tabs")
-            ?: throw ApiException("新版搜索缺少 search_tabs", ApiException.Kind.STRUCTURE)
-        val tab = (0 until tabs.length()).mapNotNull { tabs.optJSONObject(it) }
-            .firstOrNull { it.optInt("tab_type", -1) == 11 }
-            ?: return emptyList()
-        return cards(tab.optJSONArray("data") ?: tab)
+        cursor?.let {
+            params["search_id"] = it.searchId
+            params["passback"] = it.passback
+        }
+        return SearchResponse.parse(call("/reading/bookapi/search/tab/v/", params, null, "", "", cancellation), q, cursor)
     }
 
     fun detail(seriesId: String, deviceId: String, installId: String, cancellation: TaskCancellation? = null): DirectClient.SeriesDetail {
@@ -185,17 +163,30 @@ object NewApiClient {
         }
         episodes.sortBy { it.index }
         if (episodes.isEmpty()) throw ApiException("新版详情分集为空", ApiException.Kind.STRUCTURE)
+        val categories = DramaMetadata.categories(video)
+        val secondary = DramaMetadata.labels(video.opt("secondary_infos"))
+        val episodeCount = video.optInt("episode_cnt", episodes.size)
+        val status = video.optInt("series_status", -1)
+        val episodeText = DramaMetadata.text(video, "episode_right_text").ifBlank {
+            when (status) { 1 -> "全${episodeCount}集"; 0 -> "更新至${episodeCount}集"; else -> "${episodeCount}集" }
+        }
         return DirectClient.SeriesDetail(
             id = seriesId,
             title = video.optString("series_title").ifBlank { "短剧" },
             cover = video.optString("series_cover").ifBlank { null },
-            episodes = video.optInt("episode_cnt", episodes.size),
+            episodes = episodeCount,
             playCount = video.optLong("series_play_cnt", 0),
-            status = video.optInt("series_status", 0),
+            status = status,
             intro = video.optString("series_intro"),
-            subTitles = emptyList(),
-            category = "",
-            list = episodes
+            subTitles = (categories + secondary.filter { it.matches(Regex("第\\d+季")) }).distinct(),
+            category = categories.joinToString(" · "),
+            list = episodes,
+            episodeText = episodeText,
+            hotValue = DramaMetadata.detailHeat(video),
+            score = DramaMetadata.detailScore(video),
+            stats = DramaMetadata.detailStats(video),
+            label = DramaMetadata.text(video.optJSONObject("video_tag_info"), "text"),
+            roles = DramaMetadata.text(video, "role")
         )
     }
 

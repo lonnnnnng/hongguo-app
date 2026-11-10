@@ -40,5 +40,9 @@
     <color name="home_filter_group_background">#FF16161F</color>
     <color name="home_card_outline">#FF30303C</color>
     <color name="home_card_score">#FFFF976A</color>
+    <color name="info_stat_background">#FF28251C</color>
+    <color name="info_stat_foreground">#FFDCBC7C</color>
+    <color name="info_label_background">#FF132D27</color>
+    <color name="info_label_foreground">#FF75CEAF</color>
     <color name="on_cover_badge">#FFFFFFFF</color>
 </resources>

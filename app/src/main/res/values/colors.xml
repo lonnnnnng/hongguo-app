@@ -46,4 +46,11 @@
     <color name="home_filter_group_background">#FFF8F7F5</color>
     <color name="home_card_outline">#FFDCD6DA</color>
     <color name="home_card_score">#FFAE481B</color>
+    <color name="info_stat_background">#FFF5EBDD</color>
+    <color name="info_stat_foreground">#FF795414</color>
+    <color name="info_label_background">#FFE4F2EC</color>
+    <color name="info_label_foreground">#FF15664F</color>
+    <color name="rank_first">#FFB9610D</color>
+    <color name="rank_second">#FF07816C</color>
+    <color name="rank_third">#FF2875BE</color>
 </resources>

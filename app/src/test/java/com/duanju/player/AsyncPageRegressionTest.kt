@@ -9,6 +9,8 @@ import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageView
 import androidx.recyclerview.widget.RecyclerView
+import com.duanju.player.core.nativeapi.SearchEntry
+import com.duanju.player.core.nativeapi.SearchPage
 import com.duanju.player.core.DirectClient
 import com.duanju.player.core.SeriesAggregator
 import org.junit.Assert.*
@@ -33,7 +35,7 @@ class AsyncPageRegressionTest {
         val saved = android.os.Bundle()
         try {
             val activity = original.get()
-            activity.searchItems = { _, _ -> listOf(drama("first")) }
+            activity.searchPage = { _, _, _ -> SearchPage(listOf(SearchEntry(drama("first")))) }
             activity.findViewById<EditText>(R.id.search_input).setText("示例")
             activity.findViewById<View>(R.id.search_go).performClick()
             finishQueuedWork(activity)
@@ -41,7 +43,7 @@ class AsyncPageRegressionTest {
         } finally { original.pause().stop().destroy() }
         val restored = Robolectric.buildActivity(SearchActivity::class.java)
         val queries = mutableListOf<String>()
-        restored.get().searchItems = { keyword, _ -> queries.add(keyword); listOf(drama("restored")) }
+        restored.get().searchPage = { keyword, _, _ -> queries.add(keyword); SearchPage(listOf(SearchEntry(drama("restored")))) }
         try {
             restored.create(saved).start().restoreInstanceState(saved).resume().visible()
             val activity = restored.get()
@@ -57,9 +59,9 @@ class AsyncPageRegressionTest {
         val controller = Robolectric.buildActivity(SearchActivity::class.java).setup()
         val activity = controller.get()
         var requests = 0
-        activity.searchItems = { _, _ ->
+        activity.searchPage = { _, _, _ ->
             if (++requests == 1) throw java.io.IOException("模拟网络失败")
-            listOf(drama("recovered"))
+            SearchPage(listOf(SearchEntry(drama("recovered"))))
         }
         try {
             val input = activity.findViewById<EditText>(R.id.search_input)
@@ -146,11 +148,11 @@ class AsyncPageRegressionTest {
         val activity = controller.get()
         val started = CountDownLatch(1)
         val release = CountDownLatch(1)
-        activity.searchItems = { _, _ ->
+        activity.searchPage = { _, _, _ ->
             started.countDown()
             // long: 故意模拟不响应取消的旧服务器，验证界面仍会拒绝迟到结果。
             waitIgnoringInterrupt(release)
-            listOf(drama("old"))
+            SearchPage(listOf(SearchEntry(drama("old"))))
         }
         try {
             activity.findViewById<EditText>(R.id.search_input).setText("A")
@@ -173,10 +175,10 @@ class AsyncPageRegressionTest {
         val started = CountDownLatch(1)
         val release = CountDownLatch(1)
         val queries = java.util.Collections.synchronizedList(mutableListOf<String>())
-        activity.searchItems = { keyword, _ ->
+        activity.searchPage = { keyword, _, _ ->
             queries.add(keyword)
             if (keyword == "A") { started.countDown(); waitIgnoringInterrupt(release) }
-            if (keyword == "A") listOf(drama("old")) else emptyList()
+            if (keyword == "A") SearchPage(listOf(SearchEntry(drama("old")))) else SearchPage(emptyList())
         }
         try {
             val input = activity.findViewById<EditText>(R.id.search_input)

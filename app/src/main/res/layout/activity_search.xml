@@ -197,4 +197,17 @@
             android:visibility="gone" />
         </LinearLayout>
     </FrameLayout>
+    <TextView
+        android:id="@+id/search_feedback"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:minHeight="48dp"
+        android:paddingHorizontal="16dp"
+        android:paddingVertical="10dp"
+        android:gravity="center"
+        android:background="?attr/selectableItemBackground"
+        android:textColor="@color/app_on_surface_variant"
+        android:textSize="12sp"
+        android:accessibilityLiveRegion="polite"
+        android:visibility="gone" />
 </LinearLayout>

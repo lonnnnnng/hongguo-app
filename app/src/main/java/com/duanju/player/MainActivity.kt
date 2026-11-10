@@ -10,7 +10,7 @@ import androidx.fragment.app.Fragment
 
 class MainActivity : AppCompatActivity() {
 
-    private var currentTag = "library"
+    private var currentTag = "ranking"
 
     private data class NavEntry(val row: LinearLayout, val iconId: Int, val labelId: Int)
 
@@ -20,7 +20,6 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
         navItems = mapOf(
-            "library" to NavEntry(findViewById(R.id.nav_item_home), R.id.nav_icon_home, R.id.nav_label_home),
             "ranking" to NavEntry(findViewById(R.id.nav_item_ranking), R.id.nav_icon_ranking, R.id.nav_label_ranking),
             "history" to NavEntry(findViewById(R.id.nav_item_history), R.id.nav_icon_history, R.id.nav_label_history),
             "settings" to NavEntry(findViewById(R.id.nav_item_settings), R.id.nav_icon_settings, R.id.nav_label_settings)
@@ -30,16 +29,19 @@ class MainActivity : AppCompatActivity() {
         }
         if (savedInstanceState == null) {
             supportFragmentManager.beginTransaction()
-                .add(R.id.container, LibraryFragment(), "library")
+                .add(R.id.container, RankingFragment(), "ranking")
                 .commit()
         } else {
-            currentTag = savedInstanceState.getString("tab", "library")
-            // FragmentManager 恢复后所有曾添加的 fragment 都处于可见态，重新隐藏非当前页
+            currentTag = savedInstanceState.getString("tab", "ranking").takeIf { it in navItems } ?: "ranking"
+            // long: 旧首页被榜单替换，恢复旧导航状态时也必须有实际可见页面，不能留下空白容器。
+            val transaction = supportFragmentManager.beginTransaction()
+            var found = false
             supportFragmentManager.fragments.forEach { fragment ->
-                if (fragment.tag != currentTag && !fragment.isHidden) {
-                    supportFragmentManager.beginTransaction().hide(fragment).commit()
-                }
+                if (fragment.tag == currentTag) { transaction.show(fragment); found = true }
+                else transaction.hide(fragment)
             }
+            if (!found) transaction.add(R.id.container, create(currentTag), currentTag)
+            transaction.commit()
         }
         renderNav(currentTag)
     }
@@ -57,7 +59,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    internal fun showHome() = switchTo("library")
+    internal fun showHome() = switchTo("ranking")
 
     /**
      * 用 hide/show 切换底部 tab，保留各页面状态：
@@ -85,7 +87,7 @@ class MainActivity : AppCompatActivity() {
         "history" -> HistoryFragment()
         "ranking" -> RankingFragment()
         "settings" -> SettingsFragment()
-        else -> LibraryFragment()
+        else -> RankingFragment()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {

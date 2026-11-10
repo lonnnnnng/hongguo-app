@@ -1,25 +1,33 @@
 package com.duanju.player
 
-import android.graphics.Color
-import android.graphics.drawable.GradientDrawable
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.TextView
 import androidx.recyclerview.widget.RecyclerView
-import com.duanju.player.core.DirectClient.HomeDrama
+import com.duanju.player.core.nativeapi.SearchEntry
 
-/** 搜索结果列表：左侧 3:4 封面，右侧标题 / 标签 / 评分 / 分类 / 播放量。 */
-class SearchResultAdapter(private val onClick: (HomeDrama) -> Unit) :
+/** long: 搜索卡片只展示已返回的信息，续页原地追加以保持用户阅读位置。 */
+class SearchResultAdapter(private val onClick: (SearchEntry) -> Unit) :
     RecyclerView.Adapter<SearchResultAdapter.Holder>() {
 
-    private val items = ArrayList<HomeDrama>()
+    private val items = ArrayList<SearchEntry>()
+    private val ids = HashSet<String>()
 
-    fun submit(list: List<HomeDrama>) {
+    fun submit(list: List<SearchEntry>) {
         items.clear()
-        items.addAll(list)
+        ids.clear()
+        list.forEach { if (ids.add(it.drama.id)) items += it }
         notifyDataSetChanged()
+    }
+
+    fun append(list: List<SearchEntry>): Int {
+        val start = items.size
+        list.forEach { if (ids.add(it.drama.id)) items += it }
+        val added = items.size - start
+        if (added > 0) notifyItemRangeInserted(start, added)
+        return added
     }
 
     override fun getItemCount(): Int = items.size
@@ -28,26 +36,15 @@ class SearchResultAdapter(private val onClick: (HomeDrama) -> Unit) :
         Holder(LayoutInflater.from(parent.context).inflate(R.layout.item_search_result, parent, false))
 
     override fun onBindViewHolder(holder: Holder, position: Int) {
-        val item = items[position]
+        val entry = items[position]
+        val item = entry.drama
         holder.title.text = item.title
         BitmapLoader.load(item.cover, holder.cover)
-
-        if (item.episodes > 0) {
-            holder.badge.visibility = View.VISIBLE
-            holder.badge.text = "全${item.episodes}集"
-        } else {
-            holder.badge.visibility = View.GONE
-        }
 
         val tag = item.tag
         if (!tag.isNullOrBlank()) {
             holder.tag.visibility = View.VISIBLE
             holder.tag.text = tag
-            val color = runCatching { Color.parseColor(item.tagColor) }.getOrDefault(0xFFFF4D4F.toInt())
-            holder.tag.background = GradientDrawable().apply {
-                cornerRadius = dp(holder.itemView, 4f)
-                setColor(color)
-            }
         } else {
             holder.tag.visibility = View.GONE
         }
@@ -60,42 +57,29 @@ class SearchResultAdapter(private val onClick: (HomeDrama) -> Unit) :
             holder.score.visibility = View.GONE
         }
 
-        if (item.rank > 0) {
-            holder.rank.visibility = View.VISIBLE
-            holder.rank.text = "No.${item.rank}"
-        } else {
-            holder.rank.visibility = View.GONE
-        }
-
-        val meta = buildList {
-            if (item.category.isNotBlank()) add(item.category)
-            if (item.hotValue.isNotBlank()) {
-                add(if (item.hotValue.endsWith("热度")) item.hotValue else "${item.hotValue}热度")
-            }
-        }.joinToString(" · ")
-        holder.meta.text = meta
-        holder.meta.visibility = if (meta.isEmpty()) View.GONE else View.VISIBLE
-
-        holder.plays.text = if (item.playCount > 0) {
-            HomeAdapter.formatCount(item.playCount) + "播放"
-        } else {
-            ""
-        }
-
-        holder.itemView.setOnClickListener { onClick(item) }
+        holder.meta.show(item.category)
+        holder.plays.show(listOf(item.hotValue.ifBlank {
+            if (item.playCount > 0) HomeAdapter.formatCount(item.playCount) + "播放" else ""
+        }, entry.episodeText).filter(String::isNotBlank).joinToString(" · "))
+        holder.recommendation.show(entry.recommendation)
+        holder.synopsis.show(item.subTitle)
+        holder.itemView.isEnabled = entry.playable
+        holder.itemView.setOnClickListener(if (entry.playable) View.OnClickListener { onClick(entry) } else null)
     }
 
-    private fun dp(view: View, value: Float): Float =
-        value * view.resources.displayMetrics.density
+    private fun TextView.show(value: String) {
+        text = value
+        visibility = if (value.isBlank()) View.GONE else View.VISIBLE
+    }
 
     class Holder(view: View) : RecyclerView.ViewHolder(view) {
         val cover: ImageView = view.findViewById(R.id.cover)
         val title: TextView = view.findViewById(R.id.title)
-        val badge: TextView = view.findViewById(R.id.badge)
         val tag: TextView = view.findViewById(R.id.tag)
         val score: TextView = view.findViewById(R.id.score)
-        val rank: TextView = view.findViewById(R.id.rank)
         val meta: TextView = view.findViewById(R.id.meta)
         val plays: TextView = view.findViewById(R.id.plays)
+        val recommendation: TextView = view.findViewById(R.id.search_recommendation)
+        val synopsis: TextView = view.findViewById(R.id.search_synopsis)
     }
 }

@@ -1,6 +1,5 @@
 package com.duanju.player
 
-import android.graphics.drawable.GradientDrawable
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -32,17 +31,8 @@ class EpisodeNumberAdapter(
         val ep = items[position]
         holder.num.text = ep.index.toString()
         val ctx = holder.itemView.context
-        val density = ctx.resources.displayMetrics.density
-        val bg = GradientDrawable().apply {
-            cornerRadius = 8 * density
-            setColor(
-                when {
-                    ep.disabled -> resolve(context = ctx, res = R.color.app_surface_disabled)
-                    else -> resolve(context = ctx, res = R.color.app_surface_variant)
-                }
-            )
-        }
-        holder.itemView.background = bg
+        // long: 与播放页共用紧凑格子，禁播颜色由 enabled 状态决定，避免复用时残留上一集的底色。
+        holder.itemView.isSelected = false
         holder.itemView.alpha = 1f
         holder.itemView.isEnabled = !ep.disabled
         holder.num.setTextColor(resolve(ctx, if (ep.disabled) R.color.app_on_surface_variant else R.color.app_on_bg))

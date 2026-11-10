@@ -98,7 +98,7 @@ class UiInteractionRegressionTest {
             val groups = activity.findViewById<LinearLayout>(R.id.episode_groups)
             groups.getChildAt(1).performClick()
             groups.getChildAt(0).performClick()
-            assertEquals((13 * activity.resources.displayMetrics.density).toInt(), groups.getChildAt(0).paddingLeft)
+            assertEquals((9 * activity.resources.displayMetrics.density).toInt(), groups.getChildAt(0).paddingLeft)
             val adapter = activity.findViewById<RecyclerView>(R.id.episode_list).adapter as EpisodeAdapter
             val holder = adapter.onCreateViewHolder(FrameLayout(activity), 0)
             adapter.onBindViewHolder(holder, 7)
@@ -127,7 +127,7 @@ class UiInteractionRegressionTest {
             assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.history_empty).visibility)
             activity.findViewById<View>(R.id.history_home).performClick()
             activity.supportFragmentManager.executePendingTransactions()
-            assertTrue(activity.findViewById<View>(R.id.nav_item_home).isSelected)
+            assertTrue(activity.findViewById<View>(R.id.nav_item_ranking).isSelected)
             assertFalse(activity.findViewById<View>(R.id.nav_item_history).isSelected)
             assertTrue(activity.supportFragmentManager.findFragmentByTag("history")!!.isHidden)
         } finally { controller.pause().stop().destroy() }
@@ -137,7 +137,7 @@ class UiInteractionRegressionTest {
         val controller = Robolectric.buildActivity(MainActivity::class.java)
         controller.get().supportFragmentManager.registerFragmentLifecycleCallbacks(object : FragmentManager.FragmentLifecycleCallbacks() {
             override fun onFragmentPreAttached(fm: FragmentManager, fragment: Fragment, context: Context) {
-                if (fragment is LibraryFragment) fragment.homePageLoader = { _, _, _, _ -> DirectClient.HomePage(emptyList(), 0, "", false, emptyList()) }
+                if (fragment is RankingFragment) fragment.pageLoader = { _, _, _, _ -> com.duanju.player.core.nativeapi.RankingPage(emptyList(), emptyList(), null) }
             }
         }, false)
         controller.setup()

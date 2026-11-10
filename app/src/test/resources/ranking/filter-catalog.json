@@ -1,0 +1,3957 @@
+{
+  "cell_view": {
+    "cell_selector": {
+      "outer_row": {
+        "items": [
+          {
+            "selector_item_id": "all",
+            "show_name": "全部",
+            "sub_cell_selector": {
+              "outer_row": {
+                "items": [
+                  {
+                    "selector_item_id": "ranklist_hot_sc",
+                    "show_name": "推荐榜",
+                    "panel_selector": {
+                      "global_single": true,
+                      "global_single_without_cancel": true,
+                      "inner_rows": [
+                        {
+                          "row_name": "综合",
+                          "type": "other",
+                          "selection_type": 1,
+                          "items": [
+                            {
+                              "selector_item_id": "",
+                              "show_name": "总榜",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "gender_female",
+                              "show_name": "女频",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "gender_male",
+                              "show_name": "男频",
+                              "is_selected": false
+                            }
+                          ]
+                        },
+                        {
+                          "row_name": "时代背景",
+                          "type": "history_background",
+                          "selection_type": 1,
+                          "items": [
+                            {
+                              "selector_item_id": "cate_11",
+                              "show_name": "乡村",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_127",
+                              "show_name": "职场",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_390",
+                              "show_name": "民国",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_4",
+                              "show_name": "校园",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_273",
+                              "show_name": "历史古代",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_308",
+                              "show_name": "古装",
+                              "is_selected": false
+                            }
+                          ]
+                        },
+                        {
+                          "row_name": "主题情节",
+                          "type": "theme_plot",
+                          "selection_type": 1,
+                          "items": [
+                            {
+                              "selector_item_id": "cate_1051",
+                              "show_name": "打脸虐渣",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_739",
+                              "show_name": "逆袭",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_266",
+                              "show_name": "马甲",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1048",
+                              "show_name": "女性成长",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_261",
+                              "show_name": "都市日常",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_36",
+                              "show_name": "重生",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_37",
+                              "show_name": "穿越",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_19",
+                              "show_name": "系统",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1024",
+                              "show_name": "家庭伦理",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1040",
+                              "show_name": "亲情",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1041",
+                              "show_name": "奇幻脑洞",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1020",
+                              "show_name": "奇幻爱情",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_316",
+                              "show_name": "剧情",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_466",
+                              "show_name": "闪婚",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1050",
+                              "show_name": "暗恋成真",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_439",
+                              "show_name": "古风爱情",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_382",
+                              "show_name": "穿书",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_475",
+                              "show_name": "破镜重圆",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1038",
+                              "show_name": "战神归来",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_842",
+                              "show_name": "追妻",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_3",
+                              "show_name": "现代言情",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1053",
+                              "show_name": "豪门恩怨",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_598",
+                              "show_name": "异能",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1013",
+                              "show_name": "玄幻仙侠",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1007",
+                              "show_name": "传承觉醒",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1008",
+                              "show_name": "虐恋",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1047",
+                              "show_name": "古风权谋",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1022",
+                              "show_name": "年代爱情",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1044",
+                              "show_name": "赘婿逆袭",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_303",
+                              "show_name": "喜剧",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_43",
+                              "show_name": "娱乐圈",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1043",
+                              "show_name": "无敌神医",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_165",
+                              "show_name": "悬疑推理",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_395",
+                              "show_name": "现言甜宠",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1039",
+                              "show_name": "都市修仙",
+                              "is_selected": false
+                            }
+                          ]
+                        },
+                        {
+                          "row_name": "角色设定",
+                          "type": "character_setting",
+                          "selection_type": 1,
+                          "items": [
+                            {
+                              "selector_item_id": "cate_760",
+                              "show_name": "大女主",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_28",
+                              "show_name": "萌宝",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1010",
+                              "show_name": "小人物",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_20",
+                              "show_name": "神豪",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1045",
+                              "show_name": "强者回归",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_844",
+                              "show_name": "真假千金",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1052",
+                              "show_name": "欢喜冤家",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1049",
+                              "show_name": "强强联合",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1046",
+                              "show_name": "天下无敌",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_387",
+                              "show_name": "青梅竹马",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_85",
+                              "show_name": "王妃",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_378",
+                              "show_name": "女帝",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_901",
+                              "show_name": "龙王",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_84",
+                              "show_name": "皇后",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_470",
+                              "show_name": "替身",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_737",
+                              "show_name": "大叔",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_845",
+                              "show_name": "高手下山",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_94",
+                              "show_name": "团宠",
+                              "is_selected": false
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "selector_item_id": "ranklist_hot_play_sc",
+                    "show_name": "热播榜",
+                    "panel_selector": {
+                      "global_single": true,
+                      "global_single_without_cancel": true,
+                      "inner_rows": [
+                        {
+                          "row_name": "综合",
+                          "type": "other",
+                          "selection_type": 1,
+                          "items": [
+                            {
+                              "selector_item_id": "",
+                              "show_name": "总榜",
+                              "is_selected": true
+                            },
+                            {
+                              "selector_item_id": "gender_female",
+                              "show_name": "女频",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "gender_male",
+                              "show_name": "男频",
+                              "is_selected": false
+                            }
+                          ]
+                        },
+                        {
+                          "row_name": "时代背景",
+                          "type": "history_background",
+                          "selection_type": 1,
+                          "items": [
+                            {
+                              "selector_item_id": "cate_11",
+                              "show_name": "乡村",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_127",
+                              "show_name": "职场",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_390",
+                              "show_name": "民国",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_4",
+                              "show_name": "校园",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_273",
+                              "show_name": "历史古代",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_308",
+                              "show_name": "古装",
+                              "is_selected": false
+                            }
+                          ]
+                        },
+                        {
+                          "row_name": "主题情节",
+                          "type": "theme_plot",
+                          "selection_type": 1,
+                          "items": [
+                            {
+                              "selector_item_id": "cate_1051",
+                              "show_name": "打脸虐渣",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_739",
+                              "show_name": "逆袭",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_266",
+                              "show_name": "马甲",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1048",
+                              "show_name": "女性成长",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_261",
+                              "show_name": "都市日常",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_36",
+                              "show_name": "重生",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_37",
+                              "show_name": "穿越",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_19",
+                              "show_name": "系统",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1024",
+                              "show_name": "家庭伦理",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1040",
+                              "show_name": "亲情",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1041",
+                              "show_name": "奇幻脑洞",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1020",
+                              "show_name": "奇幻爱情",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_316",
+                              "show_name": "剧情",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_466",
+                              "show_name": "闪婚",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1050",
+                              "show_name": "暗恋成真",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_439",
+                              "show_name": "古风爱情",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_382",
+                              "show_name": "穿书",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_475",
+                              "show_name": "破镜重圆",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1038",
+                              "show_name": "战神归来",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_842",
+                              "show_name": "追妻",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_3",
+                              "show_name": "现代言情",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1053",
+                              "show_name": "豪门恩怨",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_598",
+                              "show_name": "异能",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1013",
+                              "show_name": "玄幻仙侠",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1007",
+                              "show_name": "传承觉醒",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1008",
+                              "show_name": "虐恋",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1047",
+                              "show_name": "古风权谋",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1022",
+                              "show_name": "年代爱情",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1044",
+                              "show_name": "赘婿逆袭",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_303",
+                              "show_name": "喜剧",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_43",
+                              "show_name": "娱乐圈",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1043",
+                              "show_name": "无敌神医",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_165",
+                              "show_name": "悬疑推理",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_395",
+                              "show_name": "现言甜宠",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1039",
+                              "show_name": "都市修仙",
+                              "is_selected": false
+                            }
+                          ]
+                        },
+                        {
+                          "row_name": "角色设定",
+                          "type": "character_setting",
+                          "selection_type": 1,
+                          "items": [
+                            {
+                              "selector_item_id": "cate_760",
+                              "show_name": "大女主",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_28",
+                              "show_name": "萌宝",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1010",
+                              "show_name": "小人物",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_20",
+                              "show_name": "神豪",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1045",
+                              "show_name": "强者回归",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_844",
+                              "show_name": "真假千金",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1052",
+                              "show_name": "欢喜冤家",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1049",
+                              "show_name": "强强联合",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1046",
+                              "show_name": "天下无敌",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_387",
+                              "show_name": "青梅竹马",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_85",
+                              "show_name": "王妃",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_378",
+                              "show_name": "女帝",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_901",
+                              "show_name": "龙王",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_84",
+                              "show_name": "皇后",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_470",
+                              "show_name": "替身",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_737",
+                              "show_name": "大叔",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_845",
+                              "show_name": "高手下山",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_94",
+                              "show_name": "团宠",
+                              "is_selected": false
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "selector_item_id": "ranklist_prestige",
+                    "show_name": "臻果榜",
+                    "panel_selector": {
+                      "global_single": true,
+                      "global_single_without_cancel": true,
+                      "inner_rows": [
+                        {
+                          "row_name": "综合",
+                          "type": "other",
+                          "selection_type": 1,
+                          "items": [
+                            {
+                              "selector_item_id": "",
+                              "show_name": "总榜",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "gender_female",
+                              "show_name": "女频",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "gender_male",
+                              "show_name": "男频",
+                              "is_selected": false
+                            }
+                          ]
+                        },
+                        {
+                          "row_name": "时代背景",
+                          "type": "history_background",
+                          "selection_type": 1,
+                          "items": [
+                            {
+                              "selector_item_id": "cate_11",
+                              "show_name": "乡村",
+                              "is_selected": false
+                            }
+                          ]
+                        },
+                        {
+                          "row_name": "主题情节",
+                          "type": "theme_plot",
+                          "selection_type": 1,
+                          "items": [
+                            {
+                              "selector_item_id": "cate_739",
+                              "show_name": "逆袭",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1051",
+                              "show_name": "打脸虐渣",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_261",
+                              "show_name": "都市日常",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_36",
+                              "show_name": "重生",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_266",
+                              "show_name": "马甲",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_37",
+                              "show_name": "穿越",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_19",
+                              "show_name": "系统",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1048",
+                              "show_name": "女性成长",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1041",
+                              "show_name": "奇幻脑洞",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1020",
+                              "show_name": "奇幻爱情",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1040",
+                              "show_name": "亲情",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1024",
+                              "show_name": "家庭伦理",
+                              "is_selected": false
+                            }
+                          ]
+                        },
+                        {
+                          "row_name": "角色设定",
+                          "type": "character_setting",
+                          "selection_type": 1,
+                          "items": [
+                            {
+                              "selector_item_id": "cate_760",
+                              "show_name": "大女主",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_28",
+                              "show_name": "萌宝",
+                              "is_selected": false
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "selector_item_id": "ranklist_subscribe",
+                    "show_name": "预约榜"
+                  },
+                  {
+                    "selector_item_id": "ranklist_new_rank_sc",
+                    "show_name": "新剧榜",
+                    "panel_selector": {
+                      "global_single": true,
+                      "global_single_without_cancel": true,
+                      "inner_rows": [
+                        {
+                          "row_name": "综合",
+                          "type": "other",
+                          "selection_type": 1,
+                          "items": [
+                            {
+                              "selector_item_id": "",
+                              "show_name": "总榜",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "gender_female",
+                              "show_name": "女频",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "gender_male",
+                              "show_name": "男频",
+                              "is_selected": false
+                            }
+                          ]
+                        },
+                        {
+                          "row_name": "主题情节",
+                          "type": "theme_plot",
+                          "selection_type": 1,
+                          "items": [
+                            {
+                              "selector_item_id": "cate_316",
+                              "show_name": "剧情",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_261",
+                              "show_name": "都市日常",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_739",
+                              "show_name": "逆袭",
+                              "is_selected": false
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "selector_item_id": "ranklist_hot_search_sc",
+                    "show_name": "热搜榜"
+                  },
+                  {
+                    "selector_item_id": "ranklist_chase_update",
+                    "show_name": "追更榜"
+                  },
+                  {
+                    "selector_item_id": "ranklist_must_watch",
+                    "show_name": "必看榜",
+                    "panel_selector": {
+                      "global_single": true,
+                      "global_single_without_cancel": true,
+                      "inner_rows": [
+                        {
+                          "row_name": "综合",
+                          "type": "other",
+                          "selection_type": 1,
+                          "items": [
+                            {
+                              "selector_item_id": "",
+                              "show_name": "总榜",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "gender_female",
+                              "show_name": "女频",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "gender_male",
+                              "show_name": "男频",
+                              "is_selected": false
+                            }
+                          ]
+                        },
+                        {
+                          "row_name": "时代背景",
+                          "type": "history_background",
+                          "selection_type": 1,
+                          "items": [
+                            {
+                              "selector_item_id": "cate_11",
+                              "show_name": "乡村",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_127",
+                              "show_name": "职场",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_390",
+                              "show_name": "民国",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_4",
+                              "show_name": "校园",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_273",
+                              "show_name": "历史古代",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_308",
+                              "show_name": "古装",
+                              "is_selected": false
+                            }
+                          ]
+                        },
+                        {
+                          "row_name": "主题情节",
+                          "type": "theme_plot",
+                          "selection_type": 1,
+                          "items": [
+                            {
+                              "selector_item_id": "cate_1051",
+                              "show_name": "打脸虐渣",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_739",
+                              "show_name": "逆袭",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_266",
+                              "show_name": "马甲",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1048",
+                              "show_name": "女性成长",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_261",
+                              "show_name": "都市日常",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_36",
+                              "show_name": "重生",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_37",
+                              "show_name": "穿越",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_19",
+                              "show_name": "系统",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1024",
+                              "show_name": "家庭伦理",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1040",
+                              "show_name": "亲情",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1041",
+                              "show_name": "奇幻脑洞",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1020",
+                              "show_name": "奇幻爱情",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_316",
+                              "show_name": "剧情",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_466",
+                              "show_name": "闪婚",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1050",
+                              "show_name": "暗恋成真",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_439",
+                              "show_name": "古风爱情",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_382",
+                              "show_name": "穿书",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_475",
+                              "show_name": "破镜重圆",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1038",
+                              "show_name": "战神归来",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_842",
+                              "show_name": "追妻",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_3",
+                              "show_name": "现代言情",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1053",
+                              "show_name": "豪门恩怨",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_598",
+                              "show_name": "异能",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1007",
+                              "show_name": "传承觉醒",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1008",
+                              "show_name": "虐恋",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1013",
+                              "show_name": "玄幻仙侠",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1047",
+                              "show_name": "古风权谋",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1022",
+                              "show_name": "年代爱情",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1044",
+                              "show_name": "赘婿逆袭",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_303",
+                              "show_name": "喜剧",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_43",
+                              "show_name": "娱乐圈",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1043",
+                              "show_name": "无敌神医",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_165",
+                              "show_name": "悬疑推理",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_395",
+                              "show_name": "现言甜宠",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1039",
+                              "show_name": "都市修仙",
+                              "is_selected": false
+                            }
+                          ]
+                        },
+                        {
+                          "row_name": "角色设定",
+                          "type": "character_setting",
+                          "selection_type": 1,
+                          "items": [
+                            {
+                              "selector_item_id": "cate_760",
+                              "show_name": "大女主",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_28",
+                              "show_name": "萌宝",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1010",
+                              "show_name": "小人物",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_20",
+                              "show_name": "神豪",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1045",
+                              "show_name": "强者回归",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_844",
+                              "show_name": "真假千金",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1052",
+                              "show_name": "欢喜冤家",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1049",
+                              "show_name": "强强联合",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1046",
+                              "show_name": "天下无敌",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_387",
+                              "show_name": "青梅竹马",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_85",
+                              "show_name": "王妃",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_378",
+                              "show_name": "女帝",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_901",
+                              "show_name": "龙王",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_84",
+                              "show_name": "皇后",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_470",
+                              "show_name": "替身",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_737",
+                              "show_name": "大叔",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_845",
+                              "show_name": "高手下山",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_94",
+                              "show_name": "团宠",
+                              "is_selected": false
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "selector_item_id": "ranklist_followed",
+                    "show_name": "收藏榜",
+                    "panel_selector": {
+                      "global_single": true,
+                      "global_single_without_cancel": true,
+                      "inner_rows": [
+                        {
+                          "row_name": "综合",
+                          "type": "other",
+                          "selection_type": 1,
+                          "items": [
+                            {
+                              "selector_item_id": "",
+                              "show_name": "总榜",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "gender_female",
+                              "show_name": "女频",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "gender_male",
+                              "show_name": "男频",
+                              "is_selected": false
+                            }
+                          ]
+                        },
+                        {
+                          "row_name": "时代背景",
+                          "type": "history_background",
+                          "selection_type": 1,
+                          "items": [
+                            {
+                              "selector_item_id": "cate_11",
+                              "show_name": "乡村",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_127",
+                              "show_name": "职场",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_390",
+                              "show_name": "民国",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_4",
+                              "show_name": "校园",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_273",
+                              "show_name": "历史古代",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_308",
+                              "show_name": "古装",
+                              "is_selected": false
+                            }
+                          ]
+                        },
+                        {
+                          "row_name": "主题情节",
+                          "type": "theme_plot",
+                          "selection_type": 1,
+                          "items": [
+                            {
+                              "selector_item_id": "cate_1051",
+                              "show_name": "打脸虐渣",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_739",
+                              "show_name": "逆袭",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_266",
+                              "show_name": "马甲",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1048",
+                              "show_name": "女性成长",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_261",
+                              "show_name": "都市日常",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_36",
+                              "show_name": "重生",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_37",
+                              "show_name": "穿越",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_19",
+                              "show_name": "系统",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1024",
+                              "show_name": "家庭伦理",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1040",
+                              "show_name": "亲情",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1041",
+                              "show_name": "奇幻脑洞",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1020",
+                              "show_name": "奇幻爱情",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_316",
+                              "show_name": "剧情",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_466",
+                              "show_name": "闪婚",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1050",
+                              "show_name": "暗恋成真",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_439",
+                              "show_name": "古风爱情",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_382",
+                              "show_name": "穿书",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_475",
+                              "show_name": "破镜重圆",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1038",
+                              "show_name": "战神归来",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_842",
+                              "show_name": "追妻",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_3",
+                              "show_name": "现代言情",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1053",
+                              "show_name": "豪门恩怨",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_598",
+                              "show_name": "异能",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1013",
+                              "show_name": "玄幻仙侠",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1007",
+                              "show_name": "传承觉醒",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1008",
+                              "show_name": "虐恋",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1047",
+                              "show_name": "古风权谋",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1022",
+                              "show_name": "年代爱情",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1044",
+                              "show_name": "赘婿逆袭",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_303",
+                              "show_name": "喜剧",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_43",
+                              "show_name": "娱乐圈",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1043",
+                              "show_name": "无敌神医",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_165",
+                              "show_name": "悬疑推理",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_395",
+                              "show_name": "现言甜宠",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1039",
+                              "show_name": "都市修仙",
+                              "is_selected": false
+                            }
+                          ]
+                        },
+                        {
+                          "row_name": "角色设定",
+                          "type": "character_setting",
+                          "selection_type": 1,
+                          "items": [
+                            {
+                              "selector_item_id": "cate_760",
+                              "show_name": "大女主",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_28",
+                              "show_name": "萌宝",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1010",
+                              "show_name": "小人物",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_20",
+                              "show_name": "神豪",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1045",
+                              "show_name": "强者回归",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_844",
+                              "show_name": "真假千金",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1052",
+                              "show_name": "欢喜冤家",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1049",
+                              "show_name": "强强联合",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1046",
+                              "show_name": "天下无敌",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_387",
+                              "show_name": "青梅竹马",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_85",
+                              "show_name": "王妃",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_378",
+                              "show_name": "女帝",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_901",
+                              "show_name": "龙王",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_84",
+                              "show_name": "皇后",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_470",
+                              "show_name": "替身",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_737",
+                              "show_name": "大叔",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_845",
+                              "show_name": "高手下山",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_94",
+                              "show_name": "团宠",
+                              "is_selected": false
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "selector_item_id": "series_album",
+            "show_name": "系列剧",
+            "sub_cell_selector": {
+              "outer_row": {
+                "items": [
+                  {
+                    "selector_item_id": "series_album_hot_sc",
+                    "show_name": "推荐榜"
+                  },
+                  {
+                    "selector_item_id": "series_album_new_rank",
+                    "show_name": "新季榜"
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "selector_item_id": "comic_series_rank",
+            "show_name": "漫剧",
+            "sub_cell_selector": {
+              "outer_row": {
+                "items": [
+                  {
+                    "selector_item_id": "comic_series_hot_rank",
+                    "show_name": "推荐榜",
+                    "panel_selector": {
+                      "global_single": true,
+                      "global_single_without_cancel": true,
+                      "inner_rows": [
+                        {
+                          "row_name": "综合",
+                          "type": "other",
+                          "selection_type": 1,
+                          "items": [
+                            {
+                              "selector_item_id": "",
+                              "show_name": "总榜",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "gender_female",
+                              "show_name": "女频",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "gender_male",
+                              "show_name": "男频",
+                              "is_selected": false
+                            }
+                          ]
+                        },
+                        {
+                          "row_name": "时代背景",
+                          "type": "history_background",
+                          "selection_type": 1,
+                          "items": [
+                            {
+                              "selector_item_id": "cate_1",
+                              "show_name": "都市",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_758",
+                              "show_name": "古代",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_599",
+                              "show_name": "异界",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_11",
+                              "show_name": "乡村",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_79",
+                              "show_name": "年代",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_452",
+                              "show_name": "架空",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_127",
+                              "show_name": "职场",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_4",
+                              "show_name": "校园",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_390",
+                              "show_name": "民国",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1402",
+                              "show_name": "多朝代",
+                              "is_selected": false
+                            }
+                          ]
+                        },
+                        {
+                          "row_name": "主题情节",
+                          "type": "theme_plot",
+                          "selection_type": 1,
+                          "items": [
+                            {
+                              "selector_item_id": "cate_316",
+                              "show_name": "剧情",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_755",
+                              "show_name": "脑洞",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_7",
+                              "show_name": "玄幻",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_23",
+                              "show_name": "种田",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_936",
+                              "show_name": "豪门",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_6",
+                              "show_name": "奇幻",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_425",
+                              "show_name": "搞笑",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_68",
+                              "show_name": "末世",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_768",
+                              "show_name": "日常",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1092",
+                              "show_name": "科幻",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_10",
+                              "show_name": "悬疑",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1334",
+                              "show_name": "诡秘",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1182",
+                              "show_name": "冒险",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1333",
+                              "show_name": "合家欢",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1183",
+                              "show_name": "灾难",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_314",
+                              "show_name": "恐怖",
+                              "is_selected": false
+                            }
+                          ]
+                        },
+                        {
+                          "row_name": "角色设定",
+                          "type": "character_setting",
+                          "selection_type": 1,
+                          "items": [
+                            {
+                              "selector_item_id": "cate_739",
+                              "show_name": "逆袭",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_37",
+                              "show_name": "穿越",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_19",
+                              "show_name": "系统",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_36",
+                              "show_name": "重生",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_598",
+                              "show_name": "异能",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_379",
+                              "show_name": "求生",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_530",
+                              "show_name": "热血",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_494",
+                              "show_name": "囤物资",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_756",
+                              "show_name": "反转",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_29",
+                              "show_name": "总裁",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_43",
+                              "show_name": "娱乐圈",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_830",
+                              "show_name": "升级流",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_70",
+                              "show_name": "无限流",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1173",
+                              "show_name": "无厘头",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1336",
+                              "show_name": "玩梗",
+                              "is_selected": false
+                            }
+                          ]
+                        },
+                        {
+                          "row_name": "画风",
+                          "type": "painting_style",
+                          "selection_type": 1,
+                          "items": [
+                            {
+                              "selector_item_id": "style_1685",
+                              "show_name": "3d",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "style_1683",
+                              "show_name": "2d",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "style_1684",
+                              "show_name": "表情包",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "style_1687",
+                              "show_name": "编辑器",
+                              "is_selected": false
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "selector_item_id": "comic_series_hot_play",
+                    "show_name": "热播榜",
+                    "panel_selector": {
+                      "global_single": true,
+                      "global_single_without_cancel": true,
+                      "inner_rows": [
+                        {
+                          "row_name": "综合",
+                          "type": "other",
+                          "selection_type": 1,
+                          "items": [
+                            {
+                              "selector_item_id": "",
+                              "show_name": "总榜",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "gender_female",
+                              "show_name": "女频",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "gender_male",
+                              "show_name": "男频",
+                              "is_selected": false
+                            }
+                          ]
+                        },
+                        {
+                          "row_name": "时代背景",
+                          "type": "history_background",
+                          "selection_type": 1,
+                          "items": [
+                            {
+                              "selector_item_id": "cate_1",
+                              "show_name": "都市",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_758",
+                              "show_name": "古代",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_599",
+                              "show_name": "异界",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_11",
+                              "show_name": "乡村",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_79",
+                              "show_name": "年代",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_452",
+                              "show_name": "架空",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_127",
+                              "show_name": "职场",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_4",
+                              "show_name": "校园",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_390",
+                              "show_name": "民国",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1402",
+                              "show_name": "多朝代",
+                              "is_selected": false
+                            }
+                          ]
+                        },
+                        {
+                          "row_name": "主题情节",
+                          "type": "theme_plot",
+                          "selection_type": 1,
+                          "items": [
+                            {
+                              "selector_item_id": "cate_316",
+                              "show_name": "剧情",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_755",
+                              "show_name": "脑洞",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_7",
+                              "show_name": "玄幻",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_23",
+                              "show_name": "种田",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_936",
+                              "show_name": "豪门",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_6",
+                              "show_name": "奇幻",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_425",
+                              "show_name": "搞笑",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_68",
+                              "show_name": "末世",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_768",
+                              "show_name": "日常",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1092",
+                              "show_name": "科幻",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_10",
+                              "show_name": "悬疑",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1334",
+                              "show_name": "诡秘",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1182",
+                              "show_name": "冒险",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1333",
+                              "show_name": "合家欢",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1183",
+                              "show_name": "灾难",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_314",
+                              "show_name": "恐怖",
+                              "is_selected": false
+                            }
+                          ]
+                        },
+                        {
+                          "row_name": "角色设定",
+                          "type": "character_setting",
+                          "selection_type": 1,
+                          "items": [
+                            {
+                              "selector_item_id": "cate_739",
+                              "show_name": "逆袭",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_37",
+                              "show_name": "穿越",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_19",
+                              "show_name": "系统",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_36",
+                              "show_name": "重生",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_598",
+                              "show_name": "异能",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_379",
+                              "show_name": "求生",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_530",
+                              "show_name": "热血",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_494",
+                              "show_name": "囤物资",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_756",
+                              "show_name": "反转",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_29",
+                              "show_name": "总裁",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_43",
+                              "show_name": "娱乐圈",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_830",
+                              "show_name": "升级流",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_70",
+                              "show_name": "无限流",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1173",
+                              "show_name": "无厘头",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1336",
+                              "show_name": "玩梗",
+                              "is_selected": false
+                            }
+                          ]
+                        },
+                        {
+                          "row_name": "画风",
+                          "type": "painting_style",
+                          "selection_type": 1,
+                          "items": [
+                            {
+                              "selector_item_id": "style_1685",
+                              "show_name": "3d",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "style_1683",
+                              "show_name": "2d",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "style_1684",
+                              "show_name": "表情包",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "style_1687",
+                              "show_name": "编辑器",
+                              "is_selected": false
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "selector_item_id": "comic_series_new_rank",
+                    "show_name": "新剧榜",
+                    "panel_selector": {
+                      "global_single": true,
+                      "global_single_without_cancel": true,
+                      "inner_rows": [
+                        {
+                          "row_name": "综合",
+                          "type": "other",
+                          "selection_type": 1,
+                          "items": [
+                            {
+                              "selector_item_id": "",
+                              "show_name": "总榜",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "gender_female",
+                              "show_name": "女频",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "gender_male",
+                              "show_name": "男频",
+                              "is_selected": false
+                            }
+                          ]
+                        },
+                        {
+                          "row_name": "时代背景",
+                          "type": "history_background",
+                          "selection_type": 1,
+                          "items": [
+                            {
+                              "selector_item_id": "cate_1",
+                              "show_name": "都市",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_758",
+                              "show_name": "古代",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_599",
+                              "show_name": "异界",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_11",
+                              "show_name": "乡村",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_79",
+                              "show_name": "年代",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_4",
+                              "show_name": "校园",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_127",
+                              "show_name": "职场",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_452",
+                              "show_name": "架空",
+                              "is_selected": false
+                            }
+                          ]
+                        },
+                        {
+                          "row_name": "主题情节",
+                          "type": "theme_plot",
+                          "selection_type": 1,
+                          "items": [
+                            {
+                              "selector_item_id": "cate_316",
+                              "show_name": "剧情",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_755",
+                              "show_name": "脑洞",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_7",
+                              "show_name": "玄幻",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_936",
+                              "show_name": "豪门",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_23",
+                              "show_name": "种田",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_425",
+                              "show_name": "搞笑",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_68",
+                              "show_name": "末世",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_6",
+                              "show_name": "奇幻",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1334",
+                              "show_name": "诡秘",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_768",
+                              "show_name": "日常",
+                              "is_selected": false
+                            }
+                          ]
+                        },
+                        {
+                          "row_name": "角色设定",
+                          "type": "character_setting",
+                          "selection_type": 1,
+                          "items": [
+                            {
+                              "selector_item_id": "cate_739",
+                              "show_name": "逆袭",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_37",
+                              "show_name": "穿越",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_19",
+                              "show_name": "系统",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_36",
+                              "show_name": "重生",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_379",
+                              "show_name": "求生",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_598",
+                              "show_name": "异能",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_494",
+                              "show_name": "囤物资",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_530",
+                              "show_name": "热血",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_43",
+                              "show_name": "娱乐圈",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_70",
+                              "show_name": "无限流",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1173",
+                              "show_name": "无厘头",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_756",
+                              "show_name": "反转",
+                              "is_selected": false
+                            }
+                          ]
+                        },
+                        {
+                          "row_name": "画风",
+                          "type": "painting_style",
+                          "selection_type": 1,
+                          "items": [
+                            {
+                              "selector_item_id": "style_1685",
+                              "show_name": "3d",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "style_1683",
+                              "show_name": "2d",
+                              "is_selected": false
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "selector_item_id": "comic_series_subscribe",
+                    "show_name": "预约榜"
+                  },
+                  {
+                    "selector_item_id": "comic_series_hot_search",
+                    "show_name": "热搜榜"
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "selector_item_id": "human",
+            "show_name": "真人剧",
+            "sub_cell_selector": {
+              "outer_row": {
+                "items": [
+                  {
+                    "selector_item_id": "human_hot_sc",
+                    "show_name": "推荐榜",
+                    "panel_selector": {
+                      "global_single": true,
+                      "global_single_without_cancel": true,
+                      "inner_rows": [
+                        {
+                          "row_name": "综合",
+                          "type": "other",
+                          "selection_type": 1,
+                          "items": [
+                            {
+                              "selector_item_id": "",
+                              "show_name": "总榜",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "gender_female",
+                              "show_name": "女频",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "gender_male",
+                              "show_name": "男频",
+                              "is_selected": false
+                            }
+                          ]
+                        },
+                        {
+                          "row_name": "时代背景",
+                          "type": "history_background",
+                          "selection_type": 1,
+                          "items": [
+                            {
+                              "selector_item_id": "cate_11",
+                              "show_name": "乡村",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_4",
+                              "show_name": "校园",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_390",
+                              "show_name": "民国",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_127",
+                              "show_name": "职场",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_273",
+                              "show_name": "历史古代",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_308",
+                              "show_name": "古装",
+                              "is_selected": false
+                            }
+                          ]
+                        },
+                        {
+                          "row_name": "主题情节",
+                          "type": "theme_plot",
+                          "selection_type": 1,
+                          "items": [
+                            {
+                              "selector_item_id": "cate_1051",
+                              "show_name": "打脸虐渣",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1041",
+                              "show_name": "奇幻脑洞",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1051",
+                              "show_name": "打脸虐渣",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_842",
+                              "show_name": "追妻",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_261",
+                              "show_name": "都市日常",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_37",
+                              "show_name": "穿越",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_475",
+                              "show_name": "破镜重圆",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_316",
+                              "show_name": "剧情",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_303",
+                              "show_name": "喜剧",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_439",
+                              "show_name": "古风爱情",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_36",
+                              "show_name": "重生",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1020",
+                              "show_name": "奇幻爱情",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_266",
+                              "show_name": "马甲",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1040",
+                              "show_name": "亲情",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_43",
+                              "show_name": "娱乐圈",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1048",
+                              "show_name": "女性成长",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1050",
+                              "show_name": "暗恋成真",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1024",
+                              "show_name": "家庭伦理",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_19",
+                              "show_name": "系统",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_466",
+                              "show_name": "闪婚",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_382",
+                              "show_name": "穿书",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1038",
+                              "show_name": "战神归来",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_3",
+                              "show_name": "现代言情",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1053",
+                              "show_name": "豪门恩怨",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_598",
+                              "show_name": "异能",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1013",
+                              "show_name": "玄幻仙侠",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1007",
+                              "show_name": "传承觉醒",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1008",
+                              "show_name": "虐恋",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1047",
+                              "show_name": "古风权谋",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1022",
+                              "show_name": "年代爱情",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1044",
+                              "show_name": "赘婿逆袭",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1043",
+                              "show_name": "无敌神医",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_165",
+                              "show_name": "悬疑推理",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_395",
+                              "show_name": "现言甜宠",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1039",
+                              "show_name": "都市修仙",
+                              "is_selected": false
+                            }
+                          ]
+                        },
+                        {
+                          "row_name": "角色设定",
+                          "type": "character_setting",
+                          "selection_type": 1,
+                          "items": [
+                            {
+                              "selector_item_id": "cate_760",
+                              "show_name": "大女主",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_737",
+                              "show_name": "大叔",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1010",
+                              "show_name": "小人物",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_28",
+                              "show_name": "萌宝",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1052",
+                              "show_name": "欢喜冤家",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1049",
+                              "show_name": "强强联合",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_844",
+                              "show_name": "真假千金",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_387",
+                              "show_name": "青梅竹马",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_20",
+                              "show_name": "神豪",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1045",
+                              "show_name": "强者回归",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1046",
+                              "show_name": "天下无敌",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_85",
+                              "show_name": "王妃",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_378",
+                              "show_name": "女帝",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_901",
+                              "show_name": "龙王",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_84",
+                              "show_name": "皇后",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_470",
+                              "show_name": "替身",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_845",
+                              "show_name": "高手下山",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_94",
+                              "show_name": "团宠",
+                              "is_selected": false
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "selector_item_id": "human_hot_play",
+                    "show_name": "热播榜",
+                    "panel_selector": {
+                      "global_single": true,
+                      "global_single_without_cancel": true,
+                      "inner_rows": [
+                        {
+                          "row_name": "综合",
+                          "type": "other",
+                          "selection_type": 1,
+                          "items": [
+                            {
+                              "selector_item_id": "",
+                              "show_name": "总榜",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "gender_female",
+                              "show_name": "女频",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "gender_male",
+                              "show_name": "男频",
+                              "is_selected": false
+                            }
+                          ]
+                        },
+                        {
+                          "row_name": "时代背景",
+                          "type": "history_background",
+                          "selection_type": 1,
+                          "items": [
+                            {
+                              "selector_item_id": "cate_11",
+                              "show_name": "乡村",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_127",
+                              "show_name": "职场",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_390",
+                              "show_name": "民国",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_4",
+                              "show_name": "校园",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_273",
+                              "show_name": "历史古代",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_308",
+                              "show_name": "古装",
+                              "is_selected": false
+                            }
+                          ]
+                        },
+                        {
+                          "row_name": "主题情节",
+                          "type": "theme_plot",
+                          "selection_type": 1,
+                          "items": [
+                            {
+                              "selector_item_id": "cate_1051",
+                              "show_name": "打脸虐渣",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_739",
+                              "show_name": "逆袭",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_266",
+                              "show_name": "马甲",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1048",
+                              "show_name": "女性成长",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_261",
+                              "show_name": "都市日常",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_36",
+                              "show_name": "重生",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_37",
+                              "show_name": "穿越",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_19",
+                              "show_name": "系统",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1024",
+                              "show_name": "家庭伦理",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1040",
+                              "show_name": "亲情",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1041",
+                              "show_name": "奇幻脑洞",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1020",
+                              "show_name": "奇幻爱情",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_316",
+                              "show_name": "剧情",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_466",
+                              "show_name": "闪婚",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1050",
+                              "show_name": "暗恋成真",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_439",
+                              "show_name": "古风爱情",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_382",
+                              "show_name": "穿书",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_475",
+                              "show_name": "破镜重圆",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1038",
+                              "show_name": "战神归来",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_842",
+                              "show_name": "追妻",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_3",
+                              "show_name": "现代言情",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1053",
+                              "show_name": "豪门恩怨",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_598",
+                              "show_name": "异能",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1013",
+                              "show_name": "玄幻仙侠",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1007",
+                              "show_name": "传承觉醒",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1008",
+                              "show_name": "虐恋",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1047",
+                              "show_name": "古风权谋",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1022",
+                              "show_name": "年代爱情",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1044",
+                              "show_name": "赘婿逆袭",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_303",
+                              "show_name": "喜剧",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_43",
+                              "show_name": "娱乐圈",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1043",
+                              "show_name": "无敌神医",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_165",
+                              "show_name": "悬疑推理",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_395",
+                              "show_name": "现言甜宠",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1039",
+                              "show_name": "都市修仙",
+                              "is_selected": false
+                            }
+                          ]
+                        },
+                        {
+                          "row_name": "角色设定",
+                          "type": "character_setting",
+                          "selection_type": 1,
+                          "items": [
+                            {
+                              "selector_item_id": "cate_760",
+                              "show_name": "大女主",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_28",
+                              "show_name": "萌宝",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1010",
+                              "show_name": "小人物",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_20",
+                              "show_name": "神豪",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1045",
+                              "show_name": "强者回归",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_844",
+                              "show_name": "真假千金",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1052",
+                              "show_name": "欢喜冤家",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1049",
+                              "show_name": "强强联合",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1046",
+                              "show_name": "天下无敌",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_387",
+                              "show_name": "青梅竹马",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_85",
+                              "show_name": "王妃",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_378",
+                              "show_name": "女帝",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_901",
+                              "show_name": "龙王",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_84",
+                              "show_name": "皇后",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_470",
+                              "show_name": "替身",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_737",
+                              "show_name": "大叔",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_845",
+                              "show_name": "高手下山",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_94",
+                              "show_name": "团宠",
+                              "is_selected": false
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "selector_item_id": "human_new_rank",
+                    "show_name": "新剧榜",
+                    "panel_selector": {
+                      "global_single": true,
+                      "global_single_without_cancel": true,
+                      "inner_rows": [
+                        {
+                          "row_name": "综合",
+                          "type": "other",
+                          "selection_type": 1,
+                          "items": [
+                            {
+                              "selector_item_id": "",
+                              "show_name": "总榜",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "gender_female",
+                              "show_name": "女频",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "gender_male",
+                              "show_name": "男频",
+                              "is_selected": false
+                            }
+                          ]
+                        },
+                        {
+                          "row_name": "主题情节",
+                          "type": "theme_plot",
+                          "selection_type": 1,
+                          "items": [
+                            {
+                              "selector_item_id": "cate_316",
+                              "show_name": "剧情",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_261",
+                              "show_name": "都市日常",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_739",
+                              "show_name": "逆袭",
+                              "is_selected": false
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "selector_item_id": "human_subscribe",
+                    "show_name": "预约榜"
+                  },
+                  {
+                    "selector_item_id": "human_hot_search",
+                    "show_name": "热搜榜"
+                  },
+                  {
+                    "selector_item_id": "human_must_watch",
+                    "show_name": "必看榜",
+                    "panel_selector": {
+                      "global_single": true,
+                      "global_single_without_cancel": true,
+                      "inner_rows": [
+                        {
+                          "row_name": "综合",
+                          "type": "other",
+                          "selection_type": 1,
+                          "items": [
+                            {
+                              "selector_item_id": "",
+                              "show_name": "总榜",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "gender_female",
+                              "show_name": "女频",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "gender_male",
+                              "show_name": "男频",
+                              "is_selected": false
+                            }
+                          ]
+                        },
+                        {
+                          "row_name": "时代背景",
+                          "type": "history_background",
+                          "selection_type": 1,
+                          "items": [
+                            {
+                              "selector_item_id": "cate_11",
+                              "show_name": "乡村",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_127",
+                              "show_name": "职场",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_390",
+                              "show_name": "民国",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_4",
+                              "show_name": "校园",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_273",
+                              "show_name": "历史古代",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_308",
+                              "show_name": "古装",
+                              "is_selected": false
+                            }
+                          ]
+                        },
+                        {
+                          "row_name": "主题情节",
+                          "type": "theme_plot",
+                          "selection_type": 1,
+                          "items": [
+                            {
+                              "selector_item_id": "cate_1051",
+                              "show_name": "打脸虐渣",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_739",
+                              "show_name": "逆袭",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_266",
+                              "show_name": "马甲",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1048",
+                              "show_name": "女性成长",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_261",
+                              "show_name": "都市日常",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_36",
+                              "show_name": "重生",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_37",
+                              "show_name": "穿越",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_19",
+                              "show_name": "系统",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1024",
+                              "show_name": "家庭伦理",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1040",
+                              "show_name": "亲情",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1041",
+                              "show_name": "奇幻脑洞",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1020",
+                              "show_name": "奇幻爱情",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_316",
+                              "show_name": "剧情",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_466",
+                              "show_name": "闪婚",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1050",
+                              "show_name": "暗恋成真",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_439",
+                              "show_name": "古风爱情",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_382",
+                              "show_name": "穿书",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_475",
+                              "show_name": "破镜重圆",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1038",
+                              "show_name": "战神归来",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_842",
+                              "show_name": "追妻",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_3",
+                              "show_name": "现代言情",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1053",
+                              "show_name": "豪门恩怨",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_598",
+                              "show_name": "异能",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1007",
+                              "show_name": "传承觉醒",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1008",
+                              "show_name": "虐恋",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1013",
+                              "show_name": "玄幻仙侠",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1047",
+                              "show_name": "古风权谋",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1022",
+                              "show_name": "年代爱情",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1044",
+                              "show_name": "赘婿逆袭",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_303",
+                              "show_name": "喜剧",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_43",
+                              "show_name": "娱乐圈",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1043",
+                              "show_name": "无敌神医",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_165",
+                              "show_name": "悬疑推理",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_395",
+                              "show_name": "现言甜宠",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1039",
+                              "show_name": "都市修仙",
+                              "is_selected": false
+                            }
+                          ]
+                        },
+                        {
+                          "row_name": "角色设定",
+                          "type": "character_setting",
+                          "selection_type": 1,
+                          "items": [
+                            {
+                              "selector_item_id": "cate_760",
+                              "show_name": "大女主",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_28",
+                              "show_name": "萌宝",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1010",
+                              "show_name": "小人物",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_20",
+                              "show_name": "神豪",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1045",
+                              "show_name": "强者回归",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_844",
+                              "show_name": "真假千金",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1052",
+                              "show_name": "欢喜冤家",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1049",
+                              "show_name": "强强联合",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1046",
+                              "show_name": "天下无敌",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_387",
+                              "show_name": "青梅竹马",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_85",
+                              "show_name": "王妃",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_378",
+                              "show_name": "女帝",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_901",
+                              "show_name": "龙王",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_84",
+                              "show_name": "皇后",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_470",
+                              "show_name": "替身",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_737",
+                              "show_name": "大叔",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_845",
+                              "show_name": "高手下山",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_94",
+                              "show_name": "团宠",
+                              "is_selected": false
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "selector_item_id": "human_followed",
+                    "show_name": "收藏榜",
+                    "panel_selector": {
+                      "global_single": true,
+                      "global_single_without_cancel": true,
+                      "inner_rows": [
+                        {
+                          "row_name": "综合",
+                          "type": "other",
+                          "selection_type": 1,
+                          "items": [
+                            {
+                              "selector_item_id": "",
+                              "show_name": "总榜",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "gender_female",
+                              "show_name": "女频",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "gender_male",
+                              "show_name": "男频",
+                              "is_selected": false
+                            }
+                          ]
+                        },
+                        {
+                          "row_name": "时代背景",
+                          "type": "history_background",
+                          "selection_type": 1,
+                          "items": [
+                            {
+                              "selector_item_id": "cate_11",
+                              "show_name": "乡村",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_127",
+                              "show_name": "职场",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_390",
+                              "show_name": "民国",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_4",
+                              "show_name": "校园",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_273",
+                              "show_name": "历史古代",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_308",
+                              "show_name": "古装",
+                              "is_selected": false
+                            }
+                          ]
+                        },
+                        {
+                          "row_name": "主题情节",
+                          "type": "theme_plot",
+                          "selection_type": 1,
+                          "items": [
+                            {
+                              "selector_item_id": "cate_1051",
+                              "show_name": "打脸虐渣",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_739",
+                              "show_name": "逆袭",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_266",
+                              "show_name": "马甲",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1048",
+                              "show_name": "女性成长",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_261",
+                              "show_name": "都市日常",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_36",
+                              "show_name": "重生",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_37",
+                              "show_name": "穿越",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_19",
+                              "show_name": "系统",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1024",
+                              "show_name": "家庭伦理",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1040",
+                              "show_name": "亲情",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1041",
+                              "show_name": "奇幻脑洞",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1020",
+                              "show_name": "奇幻爱情",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_316",
+                              "show_name": "剧情",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_466",
+                              "show_name": "闪婚",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1050",
+                              "show_name": "暗恋成真",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_439",
+                              "show_name": "古风爱情",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_382",
+                              "show_name": "穿书",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_475",
+                              "show_name": "破镜重圆",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1038",
+                              "show_name": "战神归来",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_842",
+                              "show_name": "追妻",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_3",
+                              "show_name": "现代言情",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1053",
+                              "show_name": "豪门恩怨",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_598",
+                              "show_name": "异能",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1013",
+                              "show_name": "玄幻仙侠",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1007",
+                              "show_name": "传承觉醒",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1008",
+                              "show_name": "虐恋",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1047",
+                              "show_name": "古风权谋",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1022",
+                              "show_name": "年代爱情",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1044",
+                              "show_name": "赘婿逆袭",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_303",
+                              "show_name": "喜剧",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_43",
+                              "show_name": "娱乐圈",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1043",
+                              "show_name": "无敌神医",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_165",
+                              "show_name": "悬疑推理",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_395",
+                              "show_name": "现言甜宠",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1039",
+                              "show_name": "都市修仙",
+                              "is_selected": false
+                            }
+                          ]
+                        },
+                        {
+                          "row_name": "角色设定",
+                          "type": "character_setting",
+                          "selection_type": 1,
+                          "items": [
+                            {
+                              "selector_item_id": "cate_760",
+                              "show_name": "大女主",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_28",
+                              "show_name": "萌宝",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1010",
+                              "show_name": "小人物",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_20",
+                              "show_name": "神豪",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1045",
+                              "show_name": "强者回归",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_844",
+                              "show_name": "真假千金",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1052",
+                              "show_name": "欢喜冤家",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1049",
+                              "show_name": "强强联合",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_1046",
+                              "show_name": "天下无敌",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_387",
+                              "show_name": "青梅竹马",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_85",
+                              "show_name": "王妃",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_378",
+                              "show_name": "女帝",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_901",
+                              "show_name": "龙王",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_84",
+                              "show_name": "皇后",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_470",
+                              "show_name": "替身",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_737",
+                              "show_name": "大叔",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_845",
+                              "show_name": "高手下山",
+                              "is_selected": false
+                            },
+                            {
+                              "selector_item_id": "cate_94",
+                              "show_name": "团宠",
+                              "is_selected": false
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "selector_item_id": "ai_playlet",
+            "show_name": "AI剧",
+            "sub_cell_selector": {
+              "outer_row": {
+                "items": [
+                  {
+                    "selector_item_id": "ai_playlet_hot_sc",
+                    "show_name": "推荐榜"
+                  },
+                  {
+                    "selector_item_id": "ai_playlet_hot_play",
+                    "show_name": "热播榜"
+                  },
+                  {
+                    "selector_item_id": "ai_playlet_new_rank",
+                    "show_name": "新剧榜"
+                  },
+                  {
+                    "selector_item_id": "ai_playlet_subscribe",
+                    "show_name": "预约榜"
+                  },
+                  {
+                    "selector_item_id": "ai_playlet_hot_search",
+                    "show_name": "热搜榜"
+                  },
+                  {
+                    "selector_item_id": "ai_playlet_must_watch",
+                    "show_name": "必看榜"
+                  },
+                  {
+                    "selector_item_id": "ai_playlet_followed",
+                    "show_name": "收藏榜"
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "selector_item_id": "character",
+            "show_name": "角色"
+          },
+          {
+            "selector_item_id": "ranklist_celebrity",
+            "show_name": "演员",
+            "sub_cell_selector": {
+              "outer_row": {
+                "items": [
+                  {
+                    "selector_item_id": "ranklist_series_actor",
+                    "show_name": "剧星榜"
+                  },
+                  {
+                    "selector_item_id": "ranklist_actor_fans",
+                    "show_name": "星光榜"
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      }
+    },
+    "cell_data": []
+  }
+}

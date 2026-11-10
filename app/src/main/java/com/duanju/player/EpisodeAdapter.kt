@@ -34,12 +34,9 @@ class EpisodeAdapter(
         val episode = numbers[position]
         val selected = episode == current
         holder.number.text = episode.toString()
-        // long: 当前集沿用分组胶囊的选择配色，换成浅色背景后必须同步切换文字色。
+        // long: 统一由背景 selector 呈现36dp格子，当前集仅切状态，不能覆盖 XML 的内缩背景。
         holder.itemView.isSelected = selected
         holder.itemView.contentDescription = "第${episode}集" + if (selected) "，当前集" else "，播放"
-        holder.itemView.setBackgroundResource(
-            if (selected) R.drawable.bg_episode_selected else R.drawable.bg_episode_cell
-        )
         holder.number.setTextColor(
             ContextCompat.getColor(holder.itemView.context,
                 if (selected) R.color.choice_selected_foreground else R.color.app_on_bg)

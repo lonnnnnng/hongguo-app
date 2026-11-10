@@ -67,44 +67,77 @@
                             android:textColor="?android:attr/textColorPrimary"
                             android:textSize="17sp" />
 
-                        <com.google.android.flexbox.FlexboxLayout
-                            android:id="@+id/detail_subtitles"
+                        <TextView
+                            android:id="@+id/detail_heat"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="8dp"
-                            app:flexWrap="wrap" />
+                            android:drawablePadding="4dp"
+                            android:textColor="@color/home_card_score"
+                            android:textSize="13sp"
+                            android:visibility="gone" />
 
                         <TextView
                             android:id="@+id/detail_meta"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="10dp"
+                            android:layout_marginTop="7dp"
                             android:textColor="@color/app_on_surface_variant"
                             android:textSize="11sp" />
 
-                        <!-- long: 显式提供 Material 的底色/描边，避免主题再次把浅色播放按钮染成纯红。 -->
+                        <com.google.android.flexbox.FlexboxLayout
+                            android:id="@+id/detail_stats"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="5dp"
+                            app:flexWrap="wrap" />
+
+                        <!-- long: 主操作用轻底色和短圆角，48dp点击区内缩到34dp，保持紧凑但仍易点按。 -->
                         <com.google.android.material.button.MaterialButton
                             android:id="@+id/detail_play"
                             android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
+                            android:layout_height="48dp"
                             android:minHeight="48dp"
-                            android:layout_marginTop="14dp"
+                            android:layout_marginTop="8dp"
                             android:fontFamily="sans-serif-medium"
-                            android:insetTop="5dp"
-                            android:insetBottom="5dp"
-                            android:minWidth="0dp"
-                            android:paddingHorizontal="22dp"
+                            android:insetTop="7dp"
+                            android:insetBottom="7dp"
+                            android:minWidth="48dp"
+                            android:paddingHorizontal="14dp"
+                            android:paddingVertical="0dp"
+                            android:includeFontPadding="false"
+                            android:maxLines="1"
+                            android:ellipsize="end"
+                            android:letterSpacing="0"
                             android:stateListAnimator="@null"
                             android:text="播放第 1 集"
                             android:textColor="@color/choice_selected_foreground"
                             android:textSize="13sp"
                             app:backgroundTint="@color/choice_selected_background"
-                            app:cornerRadius="999dp"
+                            app:cornerRadius="10dp"
                             app:rippleColor="@color/choice_selected_outline"
                             app:strokeColor="@color/choice_selected_outline"
-                            app:strokeWidth="1dp" />
+                            app:strokeWidth="0dp" />
                     </LinearLayout>
                 </LinearLayout>
+
+                <com.google.android.flexbox.FlexboxLayout
+                    android:id="@+id/detail_subtitles"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginHorizontal="16dp"
+                    android:layout_marginTop="12dp"
+                    app:flexWrap="wrap" />
+
+                <TextView
+                    android:id="@+id/detail_roles"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginHorizontal="16dp"
+                    android:layout_marginTop="5dp"
+                    android:textSize="12sp"
+                    android:textColor="@color/app_on_surface_variant"
+                    android:visibility="gone" />
 
                 <!-- 简介 -->
                 <TextView
@@ -142,7 +175,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginHorizontal="16dp"
-                    android:layout_marginTop="18dp"
+                    android:layout_marginTop="8dp"
                     android:gravity="center_vertical"
                     android:orientation="horizontal">
 
@@ -164,12 +197,12 @@
                             android:gravity="center"
                             android:text="选集"
                             android:textColor="@color/app_on_bg"
-                            android:textSize="15sp" />
+                            android:textSize="13sp" />
 
                         <View
                             android:id="@+id/detail_tab_episodes_indicator"
                             android:layout_width="20dp"
-                            android:layout_height="3dp"
+                            android:layout_height="2dp"
                             android:layout_marginTop="2dp"
                             android:background="@drawable/bg_tab_indicator" />
                     </LinearLayout>
@@ -177,7 +210,7 @@
                     <LinearLayout
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginStart="22dp"
+                        android:layout_marginStart="12dp"
                         android:gravity="center_horizontal"
                         android:orientation="vertical">
 
@@ -192,12 +225,12 @@
                             android:gravity="center"
                             android:text="相关"
                             android:textColor="@color/app_on_surface_variant"
-                            android:textSize="15sp" />
+                            android:textSize="13sp" />
 
                         <View
                             android:id="@+id/detail_tab_related_indicator"
                             android:layout_width="20dp"
-                            android:layout_height="3dp"
+                            android:layout_height="2dp"
                             android:layout_marginTop="2dp"
                             android:background="@drawable/bg_tab_indicator"
                             android:visibility="gone" />
@@ -208,7 +241,7 @@
                     android:id="@+id/detail_group_scroll"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="12dp"
+                    android:layout_marginTop="0dp"
                     android:paddingHorizontal="16dp"
                     android:scrollbars="none">
 
@@ -223,7 +256,7 @@
                     android:id="@+id/detail_episodes"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="10dp"
+                    android:layout_marginTop="2dp"
                     android:nestedScrollingEnabled="false"
                     android:paddingHorizontal="16dp" />
 

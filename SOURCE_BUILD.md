@@ -1,6 +1,8 @@
 # 对应源码构建与安装
 
-本源码包对应 hongguo-app v0.1.41 / versionCode 27 和同名 Release APK。包含本项目的 JNI/Java/Kotlin 层、固定版本完整 librempeg 源码、Mbed TLS 3.6.7 官方源码归档及全部项目补丁。源仓库继续保持私有。
+本源码包对应 hongguo-app v0.1.42 / versionCode 28 和同名 Release APK。包含本项目的 JNI/Java/Kotlin 层、固定版本完整 librempeg 源码、Mbed TLS 3.6.7 官方源码归档及全部项目补丁。源仓库继续保持私有。
+
+v0.1.42 增加完整排行榜首页、题材筛选和搜索分页，丰富剧集信息并统一紧凑按钮；保留 v0.1.41 的原生媒体链路及固定依赖。此版本验收范围见 [发布记录](docs/release-v0.1.42.md)。
 
 v0.1.41 将媒体 HTTPS/Range、CENC 解密及 MP4 转封装接入 librempeg，增加当前集共享分段缓存、后台补洞和播放优先调度。HEVC 仍使用 Android 硬解，ByteVC2 仍使用原生软解；不包含针对模拟器的试验性 EGL 重建，也不再依赖 FFmpegKitNext。验收边界见 [发布记录](docs/release-v0.1.41.md)，当前链路见 [原生媒体迁移](docs/librempeg-media-migration.md)。
 

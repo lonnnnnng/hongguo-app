@@ -78,6 +78,27 @@ class NativeApiClientTest {
         }
     }
 
+    @Test fun searchPaginationSignsOpaqueCursorAndRejectsCrossKeywordReuse() {
+        val seen = mutableListOf<URL>()
+        val previous = NewApiClient.openConnection
+        NewApiClient.openConnection = { url ->
+            seen += url
+            FakeConnection(url, """{"code":0,"search_tabs":[{"tab_type":11,"data":[],"has_more":true,
+                "next_offset":6,"search_id":"####11@opaque+session","passback":"6&token=opaque"}]}""")
+        }
+        try {
+            val first = NewApiClient.searchPage(" 词 ")
+            NewApiClient.searchPage("词", first.next)
+            assertEquals("0", query(seen[0])["offset"])
+            assertFalse(query(seen[0]).containsKey("search_id"))
+            assertEquals("6", query(seen[1])["offset"])
+            assertEquals("####11@opaque+session", query(seen[1])["search_id"])
+            assertEquals("6&token=opaque", query(seen[1])["passback"])
+            org.junit.Assert.assertThrows(IllegalArgumentException::class.java) { NewApiClient.searchPage("别的词", first.next) }
+            assertEquals(2, seen.size)
+        } finally { NewApiClient.openConnection = previous }
+    }
+
     @Test fun differentInstallationsUseBundledIdentityForGetAndPost() {
         val seen = mutableListOf<FakeConnection>()
         val previous = NewApiClient.openConnection
@@ -141,7 +162,7 @@ class NativeApiClientTest {
         val previous = NewApiClient.openConnection
         NewApiClient.openConnection = { url ->
             val payload = if (url.path.contains("multi_video_detail")) {
-                """{"code":0,"BaseResp":{"StatusCode":0},"data":{"12345":{"video_data":{"series_title":"测试剧","series_cover":"https://img.invalid/cover.jpg","episode_cnt":2,"video_list":[{"vid":"synthetic-vid","vid_index":1},{"vid":"second-vid","vid_index":2,"disable_play":true}]}}}}"""
+                """{"code":0,"BaseResp":{"StatusCode":0},"data":{"12345":{"video_data":{"series_title":"测试剧","series_cover":"https://img.invalid/cover.jpg","episode_cnt":2,"episode_right_text":"全2集","series_status":1,"series_sub_title_list":["全2集","红果热度值1250万"],"hot_score":12500000,"followed_cnt":423456,"digg_cnt":23456,"video_tag_info":{"text":"爆剧"},"category_schema":[{"name":"玄幻"}],"secondary_infos":[{"content":"评分9.5"}],"video_list":[{"vid":"synthetic-vid","vid_index":1},{"vid":"second-vid","vid_index":2,"disable_play":true}]}}}}"""
             } else {
                 val model = JSONObject().put("status", 10).put("video_duration", 120.0)
                     .put("video_list", JSONArray().put(JSONObject()
@@ -159,6 +180,13 @@ class NativeApiClientTest {
             val chapters = NewApiClient.chapters("12345", device, install)
             val playback = NewApiClient.playback("12345", "synthetic-vid", deviceId = device, installId = install)
             assertEquals("测试剧", detail.title)
+            assertEquals("全2集", detail.episodeText)
+            assertEquals("1250万热度", detail.hotValue)
+            assertEquals("9.5", detail.score)
+            assertEquals("爆剧", detail.label)
+            assertTrue(detail.stats.any { it.contains("收藏") })
+            assertTrue(detail.stats.any { it.contains("点赞") })
+            assertEquals(listOf("玄幻"), detail.subTitles)
             assertEquals("synthetic-vid", NewApiClient.episodeVideoId(chapters, 1))
             org.junit.Assert.assertThrows(NewApiClient.ApiException::class.java) { NewApiClient.episodeVideoId(chapters, 2) }
             assertEquals("https://cdn.invalid/video.mp4", playback.url)
@@ -185,16 +213,21 @@ class NativeApiClientTest {
             FakeConnection(url, payload)
         }
         try {
-            assertTrue(NewApiClient.ranking(0, device, install).hasMore)
-            val second = NewApiClient.ranking(10, device, install)
-            assertFalse(second.hasMore)
+            val selection = RankingSelection(panelFilter = "cate_37")
+            val first = NewApiClient.rankingPage(selection)
+            assertNotNull(first.next)
+            val second = NewApiClient.rankingPage(selection, cursor = first.next)
+            assertEquals(null, second.next)
             assertEquals(2, second.items.single().rank)
             val nextQuery = query(seen[1])
             assertEquals("10", nextQuery["offset"])
             assertEquals("synthetic-session", nextQuery["session_id"])
             assertEquals("synthetic-version", nextQuery["rank_version"])
             assertEquals("12345", nextQuery["filter_ids"])
-            org.junit.Assert.assertThrows(NewApiClient.ApiException::class.java) { NewApiClient.ranking(99, device, install) }
+            assertEquals("cate_37", query(seen[0])["panel_selected_items"])
+            assertEquals("cate_37", nextQuery["panel_selected_items"])
+            org.junit.Assert.assertThrows(IllegalArgumentException::class.java) { NewApiClient.rankingPage(RankingSelection(), first.next) }
+            org.junit.Assert.assertThrows(IllegalArgumentException::class.java) { NewApiClient.rankingPage(RankingSelection("human", "human_hot_play"), first.next) }
         } finally {
             NewApiClient.openConnection = previous
         }

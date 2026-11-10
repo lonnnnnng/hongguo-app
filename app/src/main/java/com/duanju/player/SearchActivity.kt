@@ -13,15 +13,16 @@ import android.view.inputmethod.InputMethodManager
 import android.widget.Button
 import android.widget.EditText
 import android.widget.ImageButton
-import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
-import com.duanju.player.core.DirectClient
 import com.duanju.player.core.TaskCancellation
 import com.duanju.player.core.nativeapi.NewApiClient
+import com.duanju.player.core.nativeapi.SearchCursor
+import com.duanju.player.core.nativeapi.SearchEntry
+import com.duanju.player.core.nativeapi.SearchPage
 import java.util.concurrent.Executors
 import java.util.concurrent.Future
 
@@ -42,6 +43,7 @@ class SearchActivity : AppCompatActivity() {
     private lateinit var historyClear: TextView
     private lateinit var historyEmpty: TextView
     private lateinit var adapter: SearchResultAdapter
+    private lateinit var feedback: TextView
 
     private val executor = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
@@ -50,9 +52,11 @@ class SearchActivity : AppCompatActivity() {
     private var searchFuture: Future<*>? = null
     private var searchKeyword = ""
     private var submitted = false
-    internal var searchItems: (String, TaskCancellation) -> List<DirectClient.HomeDrama> = { keyword, cancellation ->
-        val (deviceId, installId) = DirectClient.identity(this)
-        NewApiClient.search(keyword, deviceId, installId, cancellation)
+    private var nextCursor: SearchCursor? = null
+    private var restartRequired = false
+    private var automaticPagingPaused = false
+    internal var searchPage: (String, SearchCursor?, TaskCancellation) -> SearchPage = { keyword, cursor, cancellation ->
+        NewApiClient.searchPage(keyword, cursor, cancellation)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -66,6 +70,8 @@ class SearchActivity : AppCompatActivity() {
         retryButton = findViewById(R.id.search_retry)
         retryButton.setOnClickListener { search() }
         resultList = findViewById(R.id.search_list)
+        feedback = findViewById(R.id.search_feedback)
+        feedback.setOnClickListener { if (restartRequired) search() else loadMore() }
         suggest = findViewById(R.id.search_suggest)
         historyBox = findViewById(R.id.history_words)
         historyClear = findViewById(R.id.history_clear)
@@ -74,6 +80,13 @@ class SearchActivity : AppCompatActivity() {
         adapter = SearchResultAdapter { openDetail(it) }
         resultList.layoutManager = LinearLayoutManager(this)
         resultList.adapter = adapter
+        resultList.addOnScrollListener(object : RecyclerView.OnScrollListener() {
+            override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
+                val layout = recyclerView.layoutManager as LinearLayoutManager
+                if (dy > 0 && !automaticPagingPaused && layout.findLastVisibleItemPosition() >= adapter.itemCount - 3)
+                    loadMore()
+            }
+        })
 
         findViewById<ImageButton>(R.id.search_back).setOnClickListener { finish() }
         findViewById<Button>(R.id.search_go).setOnClickListener { search() }
@@ -96,6 +109,10 @@ class SearchActivity : AppCompatActivity() {
                     searchCancellation?.cancel()
                     searchFuture?.cancel(true)
                     searching = false
+                    nextCursor = null
+                    restartRequired = false
+                    automaticPagingPaused = false
+                    feedback.visibility = View.GONE
                     loadingView.visibility = View.GONE
                     adapter.submit(emptyList())
                     resultList.visibility = View.GONE
@@ -117,10 +134,11 @@ class SearchActivity : AppCompatActivity() {
             }
         }
         renderHistory()
-        input.setText(savedInstanceState?.getString("query").orEmpty())
+        input.setText(savedInstanceState?.getString("query") ?: intent.getStringExtra("query").orEmpty())
         input.setSelection(input.length())
         // long: 换肤重建后恢复已提交的搜索，而不是带着旧关键词退回历史并弹出键盘。
-        if (savedInstanceState?.getBoolean("submitted") == true) search() else showKeyboard()
+        if (savedInstanceState?.getBoolean("submitted") == true ||
+            (savedInstanceState == null && input.text.isNotBlank())) search() else showKeyboard()
     }
 
     private fun renderHistory() {
@@ -148,36 +166,71 @@ class SearchActivity : AppCompatActivity() {
     private fun search() {
         val keyword = input.text.toString().trim()
         if (keyword.isEmpty() || (searching && searchKeyword == keyword)) return
+        if (keyword.length > 100) {
+            input.error = "关键词最多100个字"
+            return
+        }
         searchCancellation?.cancel()
         searchFuture?.cancel(true)
-        val cancellation = TaskCancellation()
-        searchCancellation = cancellation
         searchKeyword = keyword
         submitted = true
+        nextCursor = null
+        restartRequired = false
+        automaticPagingPaused = false
+        adapter.submit(emptyList())
         (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(input.windowToken, 0)
         SearchHistoryStore.add(this, keyword)
         renderHistory()
-        searching = true
         loadingView.visibility = View.VISIBLE
         suggest.visibility = View.GONE
         emptyView.visibility = View.GONE
         retryButton.visibility = View.GONE
         resultList.visibility = View.GONE
+        feedback.visibility = View.GONE
+        loadPage(null)
+    }
+
+    internal fun loadMore() {
+        if (searching || !submitted || restartRequired || input.text.toString().trim() != searchKeyword) return
+        val cursor = nextCursor ?: return
+        loadPage(cursor)
+    }
+
+    private fun loadPage(cursor: SearchCursor?) {
+        val keyword = searchKeyword
+        val cancellation = TaskCancellation()
+        searchCancellation = cancellation
+        searching = true
+        if (cursor != null) showFeedback("正在加载更多…", false)
         searchFuture = executor.submit {
             try {
-                val items = searchItems(keyword, cancellation)
+                val page = searchPage(keyword, cursor, cancellation)
                 main.post {
                     if (!acceptsSearch(keyword, cancellation)) return@post
                     searching = false
                     loadingView.visibility = View.GONE
-                    adapter.submit(items)
-                    if (items.isEmpty()) {
+                    val added = if (cursor == null) {
+                        adapter.submit(page.items)
+                        adapter.itemCount
+                    } else adapter.append(page.items)
+                    nextCursor = page.next
+                    restartRequired = page.restartRequired
+                    // long: 过滤后空页或全重复页并不等于末页，停止自动连取但保留手动继续，避免请求空转。
+                    automaticPagingPaused = added == 0
+                    if (adapter.itemCount == 0) {
                         resultList.visibility = View.GONE
-                        emptyView.text = "没有找到相关短剧"
+                        emptyView.text = if (nextCursor != null) "本页暂无短剧，可继续加载" else "没有找到相关短剧"
                         emptyView.visibility = View.VISIBLE
                     } else {
                         resultList.visibility = View.VISIBLE
-                        resultList.scrollToPosition(0)
+                        emptyView.visibility = View.GONE
+                        if (cursor == null) resultList.scrollToPosition(0)
+                    }
+                    when {
+                        restartRequired -> showFeedback("搜索状态已变化，点击重新搜索", true)
+                        nextCursor != null -> showFeedback(if (added == 0) "本页没有新增短剧，点击继续加载" else "上滑或点击加载更多", true)
+                        adapter.itemCount > 0 -> showFeedback("已显示全部结果", false)
+                        else -> feedback.visibility = View.GONE
                     }
                 }
             } catch (e: Exception) {
@@ -186,13 +239,29 @@ class SearchActivity : AppCompatActivity() {
                     if (!acceptsSearch(keyword, cancellation)) return@post
                     searching = false
                     loadingView.visibility = View.GONE
-                    resultList.visibility = View.GONE
-                    emptyView.text = "搜索暂时不可用，请重试"
-                    emptyView.visibility = View.VISIBLE
-                    retryButton.visibility = View.VISIBLE
+                    if (cursor == null) {
+                        resultList.visibility = View.GONE
+                        emptyView.text = "搜索暂时不可用，请重试"
+                        emptyView.visibility = View.VISIBLE
+                        retryButton.visibility = View.VISIBLE
+                    } else {
+                        // long: 续页失败保留已读内容和失败游标；业务/结构变化从首屏恢复，网络失败可重试同页。
+                        automaticPagingPaused = true
+                        restartRequired = e is NewApiClient.ApiException && e.kind in setOf(
+                            NewApiClient.ApiException.Kind.BUSINESS, NewApiClient.ApiException.Kind.STRUCTURE)
+                        showFeedback(if (restartRequired) "暂时无法继续，点击重新搜索" else "加载失败，点击重试", true)
+                    }
                 }
             }
         }
+    }
+
+    private fun showFeedback(text: String, actionable: Boolean) {
+        feedback.text = text
+        feedback.visibility = View.VISIBLE
+        feedback.isClickable = actionable
+        feedback.isFocusable = actionable
+        feedback.isEnabled = actionable
     }
 
     private fun acceptsSearch(keyword: String, cancellation: TaskCancellation): Boolean =
@@ -215,7 +284,9 @@ class SearchActivity : AppCompatActivity() {
         outState.putBoolean("submitted", submitted)
     }
 
-    private fun openDetail(drama: DirectClient.HomeDrama) {
+    private fun openDetail(entry: SearchEntry) {
+        if (!entry.playable) return
+        val drama = entry.drama
         startActivity(
             Intent(this, DetailActivity::class.java)
                 .putExtra("dramaId", drama.id)

@@ -173,6 +173,7 @@ class HomeFilterRegressionTest {
         val requests = mutableListOf<Triple<Int, String, String?>>()
         activity.supportFragmentManager.registerFragmentLifecycleCallbacks(object : FragmentManager.FragmentLifecycleCallbacks() {
             override fun onFragmentPreAttached(fm: FragmentManager, fragment: Fragment, context: Context) {
+                if (fragment is RankingFragment) fragment.pageLoader = { _, _, _, _ -> com.duanju.player.core.nativeapi.RankingPage(emptyList(), emptyList(), null) }
                 if (fragment is LibraryFragment) fragment.homePageLoader = { _, offset, session, filter ->
                     requests.add(Triple(offset, session, filter))
                     DirectClient.HomePage(emptyList(), offset + 1, "session", true, quick, groups)
@@ -181,6 +182,7 @@ class HomeFilterRegressionTest {
         }, false)
         try {
             controller.setup()
+            activity.supportFragmentManager.beginTransaction().replace(R.id.container, LibraryFragment(), "library").commitNow()
             val fragment = activity.supportFragmentManager.findFragmentByTag("library") as LibraryFragment
             finishQueuedWork(fragment)
             check(activity, fragment, requests)

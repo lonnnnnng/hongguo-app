@@ -59,14 +59,22 @@
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/playback_retry"
                 android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
+                android:layout_height="48dp"
                 android:layout_marginTop="4dp"
                 android:minHeight="48dp"
+                android:minWidth="48dp"
+                android:insetTop="7dp"
+                android:insetBottom="7dp"
+                android:paddingVertical="0dp"
+                android:paddingHorizontal="14dp"
+                android:includeFontPadding="false"
+                android:letterSpacing="0"
+                android:stateListAnimator="@null"
                 android:text="@string/playback_retry"
                 android:textSize="13sp"
                 android:textColor="@color/choice_selected_foreground"
                 app:backgroundTint="@color/choice_selected_background"
-                app:cornerRadius="999dp" />
+                app:cornerRadius="10dp" />
         </LinearLayout>
 
         <LinearLayout
@@ -87,7 +95,7 @@
                 android:layout_width="48dp"
                 android:layout_height="48dp"
                 android:layout_marginStart="6dp"
-                android:background="@drawable/bg_player_glass"
+                android:background="@drawable/bg_player_compact_button"
                 android:contentDescription="@string/exit_fullscreen"
                 android:padding="14dp"
                 android:src="@drawable/ic_back"
@@ -148,7 +156,7 @@
         android:layout_height="0dp"
         android:layout_weight="4"
         android:orientation="vertical"
-        android:paddingTop="8dp">
+        android:paddingTop="4dp">
 
         <LinearLayout
             android:layout_width="match_parent"
@@ -175,12 +183,12 @@
                     android:gravity="center"
                     android:text="选集"
                     android:textColor="@color/app_on_bg"
-                    android:textSize="15sp" />
+                    android:textSize="13sp" />
 
                 <View
                     android:id="@+id/tab_episodes_indicator"
                     android:layout_width="20dp"
-                    android:layout_height="3dp"
+                    android:layout_height="2dp"
                     android:layout_marginTop="2dp"
                     android:background="@drawable/bg_tab_indicator" />
             </LinearLayout>
@@ -188,7 +196,7 @@
             <LinearLayout
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="22dp"
+                android:layout_marginStart="12dp"
                 android:gravity="center_horizontal"
                 android:orientation="vertical">
 
@@ -203,12 +211,12 @@
                     android:gravity="center"
                     android:text="相关"
                     android:textColor="@color/app_on_surface_variant"
-                    android:textSize="15sp" />
+                    android:textSize="13sp" />
 
                 <View
                     android:id="@+id/tab_related_indicator"
                     android:layout_width="20dp"
-                    android:layout_height="3dp"
+                    android:layout_height="2dp"
                     android:layout_marginTop="2dp"
                     android:background="@drawable/bg_tab_indicator"
                     android:visibility="gone" />
@@ -238,7 +246,7 @@
             android:id="@+id/group_scroll"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
+            android:layout_marginTop="0dp"
             android:paddingHorizontal="14dp"
             android:scrollbars="none">
 
@@ -253,7 +261,7 @@
             android:id="@+id/episode_list"
             android:layout_width="match_parent"
             android:layout_height="0dp"
-            android:layout_marginTop="4dp"
+            android:layout_marginTop="2dp"
             android:layout_weight="1"
             android:clipToPadding="false"
             android:paddingHorizontal="10dp"
@@ -264,7 +272,7 @@
             android:id="@+id/related_list"
             android:layout_width="match_parent"
             android:layout_height="0dp"
-            android:layout_marginTop="4dp"
+            android:layout_marginTop="2dp"
             android:layout_weight="1"
             android:clipToPadding="false"
             android:paddingBottom="8dp"

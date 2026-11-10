@@ -5,15 +5,100 @@
     android:background="?android:attr/colorBackground"
     android:orientation="vertical">
 
-    <TextView
+    <LinearLayout
+        android:id="@+id/search_pill"
         android:layout_width="match_parent"
         android:layout_height="48dp"
+        android:layout_marginHorizontal="16dp"
+        android:layout_marginTop="8dp"
+        android:layout_marginBottom="2dp"
+        android:background="@drawable/bg_home_search_pill"
+        android:clickable="true"
+        android:focusable="true"
+        android:contentDescription="搜索短剧、漫剧、演员"
         android:gravity="center_vertical"
+        android:paddingHorizontal="14dp"
+        android:orientation="horizontal">
+        <ImageView
+            android:layout_width="20dp"
+            android:layout_height="20dp"
+            android:contentDescription="@null"
+            android:src="@drawable/ic_search" />
+        <TextView
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:layout_marginStart="10dp"
+            android:text="搜索短剧、漫剧、演员"
+            android:textColor="@color/app_on_surface_variant"
+            android:textSize="14sp" />
+    </LinearLayout>
+
+    <HorizontalScrollView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:scrollbars="none">
+        <LinearLayout
+            android:id="@+id/ranking_categories"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:paddingHorizontal="16dp" />
+    </HorizontalScrollView>
+    <LinearLayout
+        android:id="@+id/ranking_board_toolbar"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="0dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+        <HorizontalScrollView
+            android:id="@+id/ranking_board_scroll"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:scrollbars="none">
+            <LinearLayout
+                android:id="@+id/ranking_boards"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:paddingStart="16dp"
+                android:paddingEnd="4dp" />
+        </HorizontalScrollView>
+        <TextView
+            android:id="@+id/ranking_filter_button"
+            android:layout_width="wrap_content"
+            android:layout_height="48dp"
+            android:minWidth="64dp"
+            android:maxWidth="112dp"
+            android:maxLines="1"
+            android:ellipsize="end"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center"
+            android:paddingStart="8dp"
+            android:paddingEnd="14dp"
+            android:drawableEnd="@drawable/ic_expand_more"
+            android:drawablePadding="3dp"
+            android:background="?attr/selectableItemBackground"
+            android:text="分类"
+            android:textColor="@color/app_on_surface_variant"
+            android:textSize="12sp"
+            android:visibility="gone" />
+    </LinearLayout>
+    <TextView
+        android:id="@+id/ranking_description"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
         android:paddingHorizontal="16dp"
-        android:text="热播榜"
-        android:textColor="@color/app_on_bg"
-        android:textSize="18sp"
-        android:textStyle="bold" />
+        android:paddingTop="2dp"
+        android:paddingBottom="2dp"
+        android:textColor="@color/app_on_surface_variant"
+        android:textSize="12sp"
+        android:maxLines="2"
+        android:ellipsize="end"
+        android:visibility="gone" />
 
     <FrameLayout
         android:layout_width="match_parent"
@@ -32,7 +117,7 @@
                 android:clipToPadding="false"
                 android:paddingHorizontal="12dp"
                 android:paddingTop="8dp"
-                android:paddingBottom="@dimen/home_bottom_clearance"
+                android:paddingBottom="140dp"
                 android:scrollbars="none" />
         </androidx.swiperefreshlayout.widget.SwipeRefreshLayout>
 
@@ -55,6 +140,9 @@
             android:focusable="true"
             android:paddingHorizontal="18dp"
             android:paddingVertical="10dp"
+            android:minHeight="48dp"
+            android:gravity="center"
+            android:accessibilityLiveRegion="polite"
             android:textColor="@color/app_on_bg"
             android:textSize="12sp"
             android:visibility="gone" />

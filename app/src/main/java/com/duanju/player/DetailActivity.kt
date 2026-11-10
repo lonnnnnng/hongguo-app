@@ -26,6 +26,9 @@ class DetailActivity : AppCompatActivity() {
     private lateinit var cover: ImageView
     private lateinit var title: TextView
     private lateinit var subtitles: com.google.android.flexbox.FlexboxLayout
+    private lateinit var stats: com.google.android.flexbox.FlexboxLayout
+    private lateinit var heat: TextView
+    private lateinit var roles: TextView
     private lateinit var meta: TextView
     private lateinit var intro: TextView
     private lateinit var introToggle: TextView
@@ -80,6 +83,9 @@ class DetailActivity : AppCompatActivity() {
         cover = findViewById(R.id.detail_cover)
         title = findViewById(R.id.detail_title)
         subtitles = findViewById(R.id.detail_subtitles)
+        stats = findViewById(R.id.detail_stats)
+        heat = findViewById(R.id.detail_heat)
+        roles = findViewById(R.id.detail_roles)
         meta = findViewById(R.id.detail_meta)
         intro = findViewById(R.id.detail_intro)
         introToggle = findViewById(R.id.detail_intro_toggle)
@@ -164,28 +170,22 @@ class DetailActivity : AppCompatActivity() {
 
         BitmapLoader.load(data.cover, cover)
 
-        subtitles.removeAllViews()
         val chips = data.subTitles.ifEmpty { listOfNotNull(data.category.ifBlank { null }) }
-        chips.forEach { text ->
-            val chip = TextView(this).apply {
-                this.text = text
-                textSize = 10f
-                setTextColor(resolveSecondaryColor())
-                setBackgroundResource(R.drawable.bg_chip_type)
-                setPadding(dp(8), dp(3), dp(8), dp(3))
-            }
-            val params = com.google.android.flexbox.FlexboxLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { marginEnd = dp(8); bottomMargin = dp(4) }
-            subtitles.addView(chip, params)
-        }
+        InfoBadges.render(subtitles, chips, data.label, neutral = true)
+        heat.text = listOf(data.hotValue, data.score.takeIf(String::isNotBlank)?.let { "$it 分" }.orEmpty())
+            .filter(String::isNotBlank).joinToString(" · ")
+        heat.visibility = if (heat.text.isBlank()) View.GONE else View.VISIBLE
+        heat.setCompoundDrawablesRelativeWithIntrinsicBounds(if (data.hotValue.isNotBlank()) R.drawable.ic_heat else 0, 0, 0, 0)
+        // long: role 是剧中人物名，不标作演员；接口缺失时整行隐藏。
+        roles.text = data.roles.takeIf(String::isNotBlank)?.let { "角色：${it.replace(",", " · ").replace("，", " · ")}" }.orEmpty()
+        roles.visibility = if (roles.text.isBlank()) View.GONE else View.VISIBLE
 
-        meta.text = buildString {
-            append("共 ${data.episodes} 集")
-            if (data.playCount > 0) append(" · ${HomeAdapter.formatCount(data.playCount)}播放")
-            append(if (data.status == 1) " · 完结" else " · 连载中")
-        }
+        meta.text = buildList {
+            add(data.episodeText.ifBlank { "${data.episodes}集" })
+            if (data.playCount > 0) add("${HomeAdapter.formatCount(data.playCount)}播放")
+            when (data.status) { 1 -> add("完结"); 0 -> add("连载中") }
+        }.distinct().joinToString(" · ")
+        InfoBadges.render(stats, data.stats)
 
         val introText = data.intro.trim()
         introExpanded = false
@@ -244,11 +244,8 @@ class DetailActivity : AppCompatActivity() {
             val chip = groupsBox.getChildAt(i) as TextView
             val label = chip.text.toString()
             val selected = label == EpisodeGroups.label(range)
-            // long: 与首页共用胶囊和配对文字色，浅色选中态不能继续叠固定白字。
+            // long: 只切换选中状态，沿用与排行榜一致的轻底色，避免重设背景后把紧凑留白覆盖。
             chip.isSelected = selected
-            chip.setBackgroundResource(if (selected) R.drawable.bg_group_chip_selected else R.drawable.bg_group_chip_normal)
-            // long: InsetDrawable 切换会重置 View 的 padding，恢复胶囊两侧留白，防止集数贴边或被裁切。
-            chip.setPadding(dp(13), 0, dp(13), 0)
             chip.setTextColor(ContextCompat.getColor(this, if (selected) R.color.choice_selected_foreground else R.color.choice_foreground))
         }
         episodeAdapter.submit(all.filter { it.index in range })
@@ -356,9 +353,6 @@ class DetailActivity : AppCompatActivity() {
                 .putExtra("cover", detail?.cover.orEmpty())
         )
     }
-
-    private fun resolveSecondaryColor(): Int =
-        androidx.core.content.ContextCompat.getColor(this, R.color.app_on_surface_variant)
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 

@@ -30,6 +30,7 @@ class HomePaginationRegressionTest {
         val requests = mutableListOf<Pair<Int, String>>()
         activity.supportFragmentManager.registerFragmentLifecycleCallbacks(object : FragmentManager.FragmentLifecycleCallbacks() {
             override fun onFragmentPreAttached(fm: FragmentManager, fragment: Fragment, context: Context) {
+                if (fragment is RankingFragment) fragment.pageLoader = { _, _, _, _ -> com.duanju.player.core.nativeapi.RankingPage(emptyList(), emptyList(), null) }
                 if (fragment is LibraryFragment) fragment.homePageLoader = { _, offset, session, _ ->
                     requests.add(offset to session)
                     if (requests.size == 2) throw java.io.IOException("模拟刷新失败")
@@ -40,6 +41,7 @@ class HomePaginationRegressionTest {
         }, false)
         try {
             controller.setup()
+            activity.supportFragmentManager.beginTransaction().replace(R.id.container, LibraryFragment(), "library").commitNow()
             val fragment = activity.supportFragmentManager.findFragmentByTag("library") as LibraryFragment
             finishQueuedWork(fragment)
             val load = LibraryFragment::class.java.getDeclaredMethod("load", Boolean::class.javaPrimitiveType).apply { isAccessible = true }
@@ -64,6 +66,7 @@ class HomePaginationRegressionTest {
         val release = CountDownLatch(1)
         activity.supportFragmentManager.registerFragmentLifecycleCallbacks(object : FragmentManager.FragmentLifecycleCallbacks() {
             override fun onFragmentPreAttached(fm: FragmentManager, fragment: Fragment, context: Context) {
+                if (fragment is RankingFragment) fragment.pageLoader = { _, _, _, _ -> com.duanju.player.core.nativeapi.RankingPage(emptyList(), emptyList(), null) }
                 if (fragment is LibraryFragment) fragment.homePageLoader = { _, offset, _, _ ->
                     requests.add(offset)
                     if (requests.size == 2) {
@@ -80,6 +83,7 @@ class HomePaginationRegressionTest {
         }, false)
         try {
             controller.setup()
+            activity.supportFragmentManager.beginTransaction().replace(R.id.container, LibraryFragment(), "library").commitNow()
             val fragment = activity.supportFragmentManager.findFragmentByTag("library") as LibraryFragment
             finishQueuedWork(fragment)
             val grid = activity.findViewById<RecyclerView>(R.id.home_grid)
