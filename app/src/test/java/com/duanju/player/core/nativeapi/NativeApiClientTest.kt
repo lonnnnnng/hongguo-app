@@ -51,6 +51,45 @@ class NativeApiClientTest {
         assertTrue(request.headers["x-argus"] != null)
     }
 
+    @Test fun apiNetworkFailuresPreserveCauseAndSafeStageDiagnostics() {
+        val previous = NewApiClient.openConnection
+        val logs = mutableListOf<String>()
+        NewApiClient.diagnosticLogger = { logs += it }
+        try {
+            val openError = java.io.IOException("secret-url")
+            NewApiClient.openConnection = { throw openError }
+            val openFailure = org.junit.Assert.assertThrows(NewApiClient.ApiException::class.java) { NewApiClient.rankingPage() }
+            org.junit.Assert.assertSame(openError, openFailure.cause)
+            assertTrue(logs.last().contains("stage=open_connection"))
+            for (error in listOf(java.net.UnknownHostException("secret-url"), java.net.SocketTimeoutException("secret-url"),
+                javax.net.ssl.SSLHandshakeException("secret-url"))) {
+                NewApiClient.openConnection = { url -> object : HttpURLConnection(url) {
+                    override fun disconnect() = Unit
+                    override fun connect() = Unit
+                    override fun usingProxy() = false
+                    override fun getResponseCode(): Int = throw error
+                } }
+                val failure = org.junit.Assert.assertThrows(NewApiClient.ApiException::class.java) { NewApiClient.rankingPage() }
+                org.junit.Assert.assertSame(error, failure.cause)
+                assertTrue(logs.last().contains("stage=response_headers"))
+                assertTrue(logs.last().contains(error.javaClass.simpleName))
+                assertFalse(logs.last().contains("secret-url"))
+            }
+        } finally { NewApiClient.openConnection = previous }
+    }
+
+    @Test fun primaryPlaybackUsesAvailableLowerQualityWithoutRejectingBvc2() {
+        val previous = NewApiClient.openConnection
+        NewApiClient.openConnection = { url -> FakeConnection(url, """{"code":0,"data":{"video_model":{"status":10,
+            "video_list":[{"main_url":"https://cdn.invalid/480.mp4","video_meta":{"definition":"480p"}},
+            {"main_url":"https://cdn.invalid/720.mp4","codec_type":"bytevc2","video_meta":{"definition":"720p"}}]}}}""") }
+        try {
+            val media = NewApiClient.playback("1", "v1", deviceId = device, installId = install)
+            assertEquals(720, media.quality); assertEquals("https://cdn.invalid/720.mp4", media.url)
+            assertEquals(480, NewApiClient.playback("1", "v1", "480p", device, install).quality)
+        } finally { NewApiClient.openConnection = previous }
+    }
+
     @Test fun homeAndSearchParseVersionedCardModels() {
         val seen = mutableListOf<URL>()
         val previous = NewApiClient.openConnection

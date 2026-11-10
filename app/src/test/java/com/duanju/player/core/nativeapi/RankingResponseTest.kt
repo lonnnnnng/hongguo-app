@@ -5,6 +5,25 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class RankingResponseTest {
+    @Test fun cursorRequiresBoundedForwardProgressAndSession() {
+        val choice = RankingSelection()
+        val cursor = RankingCursor(choice, 10, "s", "", "", emptyList())
+        for (offset in listOf(10, 10000, 10001)) {
+            val page = RankingResponse.parse(JSONObject("""{"has_more":true,"next_offset":$offset,"session_id":"s","cell_view":{"cell_data":[]}}"""), choice, cursor)
+            assertEquals(offset == 10000, page.next != null)
+        }
+        assertNull(RankingResponse.parse(JSONObject("""{"has_more":true,"next_offset":10,"cell_view":{"cell_data":[]}}"""), choice, null).next)
+    }
+    @Test fun duplicateAndEmptyPagesKeepAdvancingCursor() {
+        val choice = RankingSelection()
+        val cursor = RankingCursor(choice, 10, "s", "", "1", listOf("video:1"))
+        for (rows in listOf("[]", """[{"video_data":[{"series_id":"1","title":"重复","episode_cnt":2}]}]""")) {
+            val page = RankingResponse.parse(JSONObject("""{"has_more":true,"next_offset":20,"session_id":"s",
+                "cell_view":{"cell_data":$rows}}"""), choice, cursor)
+            assertTrue(page.items.isEmpty()); assertEquals(20, page.next!!.offset)
+            assertEquals(listOf("video:1"), page.next!!.shownIds)
+        }
+    }
     @Test fun rankingPanelKeepsServerChineseGroupsAndTreatsEmptyTotalIdAsASelection() {
         val data = JSONObject(javaClass.getResourceAsStream("/ranking/filter-catalog.json")!!.bufferedReader().use { it.readText() })
         val total = RankingResponse.parse(data, RankingSelection(), null)

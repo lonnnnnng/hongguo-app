@@ -23,7 +23,6 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.duanju.player.core.TaskCancellation
 import com.duanju.player.core.nativeapi.*
-import java.util.concurrent.Executors
 
 /** long: 页面重建继续使用当前会话列表和游标，不把服务端会话令牌写进持久存储。 */
 class RankingState : ViewModel() {
@@ -35,8 +34,26 @@ class RankingState : ViewModel() {
     val inFlight = HashMap<RankingSelection, TaskCancellation>()
     val futures = HashMap<RankingSelection, java.util.concurrent.Future<*>>()
     val failures = HashMap<RankingSelection, Boolean>()
+    val visits = HashMap<RankingSelection, Long>()
+    var visitNumber = 0L
+    var requestNumber = 0L
+    var catalogRequest = 0L
     data class PageState(val items: List<RankingEntry>, val next: RankingCursor?, val description: String,
-        var scroll: Parcelable? = null)
+        var scroll: Parcelable? = null, val automaticPagingPaused: Boolean = false)
+
+    fun visit(choice: RankingSelection) { visits[choice] = ++visitNumber }
+    fun trimPages() {
+        // long: 保留当前页面及续页正在合并的列表，其余结果按最近访问淘汰；完成顺序不冒充用户访问。
+        fun candidates() = pages.keys.filter { it != selection && it !in inFlight }.sortedBy { visits[it] ?: 0 }
+        while (pages.size > 24 || pages.filterKeys { it != selection }.values.sumOf { it.items.size } > 4000) {
+            val key = candidates().firstOrNull() ?: break
+            pages.remove(key); failures.remove(key); visits.remove(key)
+        }
+        failures.keys.filter { it != selection && it !in inFlight }.sortedBy { visits[it] ?: 0 }
+            .take((failures.size - 24).coerceAtLeast(0)).forEach { failures.remove(it) }
+        // long: 刷新失败不改变已有页面的访问顺序；取消或移除的选择只清理已经没有归属的记录。
+        visits.keys.removeAll { it != selection && it !in pages && it !in failures && it !in inFlight }
+    }
 }
 
 /** long: 每个榜保留独立列表、游标和滚动位置；切榜只换展示，迟到的旧请求不能写入新榜。 */
@@ -51,7 +68,7 @@ class RankingFragment : Fragment() {
     private lateinit var description: TextView
     private lateinit var filterButton: TextView
     private var filterSheet: BottomSheetDialog? = null
-    private val executor = Executors.newSingleThreadExecutor()
+    private val requests = RankingRequests()
     private val main = Handler(Looper.getMainLooper())
     private lateinit var state: RankingState
     private var selection: RankingSelection
@@ -76,6 +93,7 @@ class RankingFragment : Fragment() {
         }
         chosenBoards[selection.category] = selection.board
         state.chosenFilters[selection.copy(panelFilter = "")] = selection.panelFilter
+        state.visit(selection)
     }
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, state: Bundle?): View =
@@ -100,7 +118,7 @@ class RankingFragment : Fragment() {
         feedback.setOnClickListener { load(failedRefresh ?: false) }
         grid.addOnScrollListener(object : RecyclerView.OnScrollListener() {
             override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
-                if (dy > 0 && selection !in state.inFlight && failedRefresh == null && !recyclerView.canScrollVertically(1)) load(false)
+                if (dy > 0 && !recyclerView.canScrollVertically(1)) loadMoreAutomatically()
             }
         })
         renderSelectors()
@@ -204,6 +222,9 @@ class RankingFragment : Fragment() {
         if (choice == selection) return
         pages[selection]?.scroll = grid.layoutManager?.onSaveInstanceState()
         selection = choice
+        state.visit(choice)
+        requests.prioritize(choice)
+        state.trimPages()
         chosenBoards[choice.category] = choice.board
         state.chosenFilters[choice.copy(panelFilter = "")] = choice.panelFilter
         swipe.isRefreshing = false
@@ -220,6 +241,25 @@ class RankingFragment : Fragment() {
         else renderLoadingState()
     }
 
+    internal val requestsIdle get() = requests.isIdle && state.inFlight.isEmpty()
+    internal fun loadMoreAutomatically() {
+        if (selection !in state.inFlight && failedRefresh == null && pages[selection]?.automaticPagingPaused == false) load(false)
+    }
+
+    private fun known(choice: RankingSelection): Boolean = categories.isEmpty() || categories.any { category ->
+        category.id == choice.category && if (category.boards.isEmpty()) choice.board.isEmpty()
+        else category.boards.any { board -> board.id == choice.board && (choice.panelFilter.isEmpty() ||
+            board.filterGroups.any { group -> group.options.any { it.id == choice.panelFilter } }) }
+    }
+
+    private fun normalize(choice: RankingSelection): RankingSelection {
+        val category = categories.firstOrNull { it.id == choice.category } ?: categories.firstOrNull() ?: return choice
+        val board = category.boards.firstOrNull { it.id == choice.board } ?: category.boards.firstOrNull()
+        val filter = choice.panelFilter.takeIf { category.id == choice.category && board?.id == choice.board &&
+            (it.isEmpty() || board.filterGroups.any { group -> group.options.any { option -> option.id == it } }) }.orEmpty()
+        return RankingSelection(category.id, board?.id.orEmpty(), filter)
+    }
+
     internal fun load(refresh: Boolean) {
         if (!isAdded || view == null) return
         val choice = selection
@@ -228,13 +268,19 @@ class RankingFragment : Fragment() {
             state.futures.remove(choice)?.cancel(true)
         } else if (choice in state.inFlight) return
         val cursor = if (refresh) null else pages[choice]?.next ?: return
+        // long: 快速扫过大量分类时限制在途与排队总量，最旧非当前请求可取消并在回访时重取。
+        if (state.inFlight.size >= 12) state.inFlight.keys.filter { it != choice }
+            .minByOrNull { state.visits[it] ?: 0 }?.let { old ->
+                state.inFlight.remove(old)?.cancel(); state.futures.remove(old)?.cancel(true)
+            }
         val task = TaskCancellation()
+        val requestNumber = ++state.requestNumber
         state.inFlight[choice] = task
         state.failures.remove(choice)
         swipe.isRefreshing = refresh && pages[choice] != null
         renderLoadingState()
         val context = requireContext().applicationContext
-        state.futures[choice] = executor.submit {
+        state.futures[choice] = requests.submit(choice) {
             val result = runCatching { pageLoader(context, choice, cursor, task) }
             main.post {
                 if (state.inFlight[choice] !== task) return@post
@@ -243,13 +289,28 @@ class RankingFragment : Fragment() {
                 if (task.isCancelled) return@post
                 val visible = isAdded && view != null && choice == selection
                 result.onSuccess { page ->
+                    val newCatalog = visible && page.categories.isNotEmpty() && requestNumber >= state.catalogRequest
+                    if (newCatalog) {
+                        state.catalogRequest = requestNumber
+                        categories = page.categories
+                        pages.keys.removeAll { !known(it) }
+                        state.failures.keys.removeAll { !known(it) }
+                        state.inFlight.keys.filter { !known(it) }.forEach {
+                            state.inFlight.remove(it)?.cancel(); state.futures.remove(it)?.cancel(true)
+                        }
+                        state.trimPages()
+                    }
+                    // long: 较新目录已删除的榜，迟到的旧响应不能再放回缓存或恢复旧目录。
+                    if (!known(choice)) {
+                        if (visible) select(normalize(choice))
+                        return@post
+                    }
                     // long: 服务端明确退回总榜时不能把未过滤结果缓存成原题材；未返回选中态则保留本次选择。
                     if (page.selectedFilter != null && page.selectedFilter != choice.panelFilter) {
                         pages.remove(choice)
                         val base = choice.copy(panelFilter = "")
                         if (state.chosenFilters[base] == choice.panelFilter) state.chosenFilters[base] = page.selectedFilter
                         if (visible) {
-                            if (page.categories.isNotEmpty()) categories = page.categories
                             select(choice.copy(panelFilter = page.selectedFilter))
                         }
                         return@post
@@ -259,21 +320,13 @@ class RankingFragment : Fragment() {
                         if (refresh) null else grid.layoutManager?.onSaveInstanceState()
                     } else pages[choice]?.scroll
                     val items = ((if (refresh) emptyList() else pages[choice]?.items.orEmpty()) + page.items).distinctBy { it.id }
-                    pages[choice] = RankingState.PageState(items, page.next, page.description, scroll)
+                    val added = items.size - if (refresh) 0 else pages[choice]?.items.orEmpty().size
+                    pages[choice] = RankingState.PageState(items, page.next, page.description, scroll, added == 0)
+                    state.trimPages()
                     if (visible) {
                         swipe.isRefreshing = false
-                        if (page.categories.isNotEmpty() && categories != page.categories) {
-                            categories = page.categories
-                            // long: 仅当前页面的响应更新目录，切走的旧响应不能删掉新页面刚取得的缓存。
-                            pages.keys.removeAll { cached -> categories.none { c -> c.id == cached.category &&
-                                (if (c.boards.isEmpty()) cached.board.isEmpty() else c.boards.any { it.id == cached.board }) } }
-                            val category = categories.firstOrNull { it.id == choice.category } ?: categories.first()
-                            val board = category.boards.firstOrNull { it.id == choice.board }?.id
-                                ?: category.boards.firstOrNull()?.id.orEmpty()
-                            val availableFilters = category.boards.firstOrNull { it.id == board }?.filterGroups.orEmpty()
-                            val filter = choice.panelFilter.takeIf { category.id == choice.category && board == choice.board &&
-                                (it.isEmpty() || availableFilters.any { group -> group.options.any { option -> option.id == it } }) }.orEmpty()
-                            val corrected = RankingSelection(category.id, board, filter)
+                        if (newCatalog) {
+                            val corrected = normalize(choice)
                             if (corrected != choice) { select(corrected); return@post }
                             renderSelectors()
                         }
@@ -284,6 +337,7 @@ class RankingFragment : Fragment() {
                 }.onFailure {
                     // long: 错误也归属于具体榜，返回时提供重试，不因切换自动重复失败的请求。
                     state.failures[choice] = refresh
+                    state.trimPages()
                     if (visible) { swipe.isRefreshing = false; renderLoadingState() }
                 }
             }
@@ -313,6 +367,7 @@ class RankingFragment : Fragment() {
         feedback.visibility = if (page == null) View.GONE else View.VISIBLE
         feedback.isClickable = page?.next != null
         feedback.text = when { page == null -> ""
+            page.next != null && page.automaticPagingPaused -> "本页没有新增内容，点击继续加载"
             page.items.isEmpty() -> "此榜单暂无内容，可下拉刷新"
             page.next != null -> "加载更多"
             else -> "已展示全部榜单" }
@@ -357,7 +412,7 @@ class RankingFragment : Fragment() {
         state.inFlight.clear()
         state.futures.values.forEach { it.cancel(true) }
         state.futures.clear()
-        executor.shutdownNow()
+        requests.close()
         main.removeCallbacksAndMessages(null)
         super.onDestroy()
     }

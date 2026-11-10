@@ -1,6 +1,7 @@
 package com.duanju.player.core
 
 import android.content.Context
+import androidx.core.content.edit
 import java.io.File
 
 /**
@@ -20,6 +21,9 @@ object CacheMeta {
         if (!file.exists() || file.length() <= 0L) return
         prefs(context).edit().putString(file.name, "$quality|${file.length()}").apply()
     }
+
+    // long: 损坏成品失效后清晰度也作废，重下载不能沿用旧缓存的附加信息。
+    fun remove(context: Context, file: File) { prefs(context).edit { remove(file.name) } }
 
     /** 返回 (清晰度, 字节数)；quality 为 0 表示只知道大小不知道清晰度。文件不存在返回 null。 */
     fun get(context: Context, file: File): Pair<Int, Long>? {

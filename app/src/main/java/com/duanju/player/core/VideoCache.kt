@@ -22,6 +22,22 @@ object VideoCache {
 
     fun isComplete(file: File): Boolean = file.isFile && file.length() > 0L
 
+    data class Identity(val device: Long, val inode: Long, val length: Long)
+    fun identity(file: File): Identity? = runCatching {
+        // long: 最近访问时间会被其他播放器刷新；成品用原子重命名发布，以 inode 区分同长度替换文件。
+        android.system.Os.stat(file.absolutePath).let { Identity(it.st_dev, it.st_ino, it.st_size) }
+    }.getOrNull()
+
+    @Synchronized fun invalidate(file: File, expected: Identity): Boolean {
+        // long: 旧播放器的错误不能删掉刚替换的新成品；移入隔离临时文件后，命中及发布会自然允许重下载。
+        if (!file.exists()) return true
+        if (identity(file) != expected) return false
+        val quarantine = File.createTempFile(file.name + ".invalid.", ".tmp", file.parentFile)
+        if (!file.renameTo(quarantine)) { quarantine.delete(); return false }
+        quarantine.delete()
+        return true
+    }
+
     @Synchronized
     fun temporary(dir: File, prefix: String): Pair<File, Closeable> {
         // long: 临时文件已纳入 LRU，创建和保护必须与清理共用锁，不能暴露尚未登记保护的空档。

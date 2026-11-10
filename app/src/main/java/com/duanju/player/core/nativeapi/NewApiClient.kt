@@ -57,7 +57,8 @@ object NewApiClient {
         val definitions: List<String>
     )
 
-    class ApiException(message: String, val kind: Kind = Kind.OTHER) : IOException(message) {
+    class ApiException(message: String, val kind: Kind = Kind.OTHER, cause: Throwable? = null,
+        val httpStatus: Int? = null) : IOException(message, cause) {
         enum class Kind { EMPTY, HTTP, BUSINESS, STRUCTURE, MEDIA, NETWORK, OTHER }
     }
 
@@ -165,7 +166,7 @@ object NewApiClient {
         if (episodes.isEmpty()) throw ApiException("新版详情分集为空", ApiException.Kind.STRUCTURE)
         val categories = DramaMetadata.categories(video)
         val secondary = DramaMetadata.labels(video.opt("secondary_infos"))
-        val episodeCount = video.optInt("episode_cnt", episodes.size)
+        val episodeCount = maxOf(video.optInt("episode_cnt", episodes.size), episodes.maxOf { it.index })
         val status = video.optInt("series_status", -1)
         val episodeText = DramaMetadata.text(video, "episode_right_text").ifBlank {
             when (status) { 1 -> "全${episodeCount}集"; 0 -> "更新至${episodeCount}集"; else -> "${episodeCount}集" }
@@ -253,9 +254,13 @@ object NewApiClient {
         } ?: throw ApiException("新版播放模型结构异常", ApiException.Kind.STRUCTURE)
         if (model.optInt("status", -1) != 10) throw ApiException("新版播放模型不可用", ApiException.Kind.BUSINESS)
         val rows = model.optJSONArray("video_list") ?: throw ApiException("新版播放模型无清晰度", ApiException.Kind.STRUCTURE)
-        val selected = (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }
-            .firstOrNull { it.optJSONObject("video_meta")?.optString("definition") == quality }
-            ?: throw ApiException("新版播放模型缺少 ${quality}", ApiException.Kind.MEDIA)
+        // long: 首选目标清晰度，缺失时使用不高于目标的最高档；不按编码过滤，BVC2 唯一资源仍需可播。
+        val candidates = (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }
+            .filter { it.optString("main_url").isNotBlank() }
+            .map { qualityNumber(it.optJSONObject("video_meta")?.optString("definition").orEmpty()) to it }
+            .filter { it.first > 0 }.sortedByDescending { it.first }
+        val selected = (candidates.firstOrNull { it.first <= qualityNumber(quality) } ?: candidates.lastOrNull())?.second
+            ?: throw ApiException("新版播放模型没有可播放清晰度", ApiException.Kind.MEDIA)
         var url = selected.optString("main_url").trim()
         if (!url.startsWith("http://") && !url.startsWith("https://")) {
             url = runCatching { String(decode64(url), Charsets.UTF_8) }.getOrNull().orEmpty()
@@ -398,33 +403,48 @@ object NewApiClient {
             uri.rawPath.contains("/category/") -> "category"
             else -> "api"
         }
-        val connection = openConnection(uri.toURL())
-        connection.connectTimeout = 10_000
-        connection.readTimeout = 20_000
-        connection.instanceFollowRedirects = false
-        connection.useCaches = false
-        connection.requestMethod = if (request.body == null) "GET" else "POST"
-        request.headers.forEach { (key, value) -> connection.setRequestProperty(key, value) }
-        connection.setRequestProperty("Accept-Encoding", "identity")
-        request.body?.let {
-            connection.doOutput = true
-            connection.setFixedLengthStreamingMode(it.size)
-        }
-        val registration = cancellation?.onCancel { connection.disconnect() }
-        val deadline = requestTimer.schedule({ connection.disconnect() }, 35, java.util.concurrent.TimeUnit.SECONDS)
+        var opened: HttpURLConnection? = null
+        var registration: java.io.Closeable? = null
+        var deadline: java.util.concurrent.ScheduledFuture<*>? = null
         val started = System.nanoTime()
+        var httpStatus: Int? = null
+        var stage = "open_connection"
+        fun logFailure(kind: ApiException.Kind, cause: Throwable?) {
+            // long: 保留路由、阶段和异常类型用于区分 DNS/TLS/超时，不能把含签名 URL 的异常文案拼进日志。
+            val elapsed = java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started)
+            diagnosticLogger("route=$route result=error kind=$kind stage=$stage http=${httpStatus ?: 0} " +
+                "elapsedMs=$elapsed cause=${cause?.javaClass?.simpleName ?: "none"}")
+        }
         return try {
             cancellation?.check()
+            val connection = openConnection(uri.toURL()).also { opened = it }
+            connection.connectTimeout = 10_000
+            connection.readTimeout = 20_000
+            connection.instanceFollowRedirects = false
+            connection.useCaches = false
+            connection.requestMethod = if (request.body == null) "GET" else "POST"
+            request.headers.forEach { (key, value) -> connection.setRequestProperty(key, value) }
+            connection.setRequestProperty("Accept-Encoding", "identity")
+            request.body?.let {
+                connection.doOutput = true
+                connection.setFixedLengthStreamingMode(it.size)
+            }
+            registration = cancellation?.onCancel { connection.disconnect() }
+            deadline = requestTimer.schedule({ connection.disconnect() }, 35, java.util.concurrent.TimeUnit.SECONDS)
+            stage = if (request.body == null) "connect" else "request_body"
             request.body?.let { connection.outputStream.use { output -> output.write(it) } }
+            stage = "response_headers"
             val status = connection.responseCode
-            if (status !in 200..299) throw ApiException("新版接口 HTTP $status", ApiException.Kind.HTTP)
+            httpStatus = status
+            if (status !in 200..299) throw ApiException("新版接口 HTTP $status", ApiException.Kind.HTTP, httpStatus = status)
+            stage = "response_body"
             val bytes = connection.inputStream.use { input ->
                 val output = java.io.ByteArrayOutputStream()
                 val buffer = ByteArray(8192)
                 while (true) {
                     cancellation?.check()
                     if (System.nanoTime() - started > java.util.concurrent.TimeUnit.SECONDS.toNanos(35))
-                        throw ApiException("新版接口响应超时", ApiException.Kind.NETWORK)
+                        throw java.net.SocketTimeoutException("API response deadline exceeded")
                     val count = input.read(buffer)
                     if (count < 0) break
                     if (output.size() + count > 16 * 1024 * 1024) throw ApiException("新版响应过大", ApiException.Kind.STRUCTURE)
@@ -433,25 +453,26 @@ object NewApiClient {
                 output.toByteArray()
             }
             if (bytes.isEmpty()) throw ApiException("新版接口返回空正文", ApiException.Kind.EMPTY)
+            stage = "parse"
             val doc = runCatching { JSONObject(String(bytes, Charsets.UTF_8)) }
                 .getOrElse { throw ApiException("新版接口返回非 JSON", ApiException.Kind.STRUCTURE) }
             checkCodes(doc)
-            diagnosticLogger("route=$route result=ok bytes=${bytes.size}")
+            diagnosticLogger("route=$route result=ok http=$status bytes=${bytes.size} elapsedMs=" +
+                java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started))
             doc
         } catch (e: CancellationException) {
             throw e
         } catch (e: ApiException) {
-            if (e.kind == ApiException.Kind.EMPTY || e.kind == ApiException.Kind.HTTP || e.kind == ApiException.Kind.BUSINESS) {
-                diagnosticLogger("route=$route kind=${e.kind}")
-            }
+            logFailure(e.kind, e.cause)
             throw e
         } catch (e: IOException) {
             cancellation?.check()
-            throw ApiException("新版接口网络失败", ApiException.Kind.NETWORK)
+            logFailure(ApiException.Kind.NETWORK, e)
+            throw ApiException("新版接口网络失败", ApiException.Kind.NETWORK, e, httpStatus)
         } finally {
-            deadline.cancel(false)
+            deadline?.cancel(false)
             registration?.close()
-            connection.disconnect()
+            opened?.disconnect()
         }
     }
 

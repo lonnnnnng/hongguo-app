@@ -11,7 +11,7 @@
 ./gradlew :app:assembleRelease
 ```
 
-Debug 输出为 `app/build/outputs/apk/debug/app-debug.apk`。Release 输出为 `app/build/outputs/apk/release/app-release.apk`，沿用根目录 `keystore.properties` 和 `keystore/`。缺少正式签名配置时，现有 Gradle 行为会回退 debug 签名，此时不能作为原安装的同签名正式升级包。
+Debug 输出为 `app/build/outputs/apk/debug/app-debug.apk`。Release 输出为 `app/build/outputs/apk/release/app-release.apk`，沿用根目录 `keystore.properties` 和 `keystore/`。缺少或不完整的正式签名配置会由 `verifyReleaseSigning` 中止 Release 构建；没有签名材料的开发机使用 `assembleDebug`。可通过 `-PhongguoSigningProperties=/path/to/keystore.properties` 指定本机配置，配置内容不得提交。
 
 正式签名材料只在本机或后续授权配置的 CI Secrets 中保存，私有仓库也不提交。其它机器需要单独配置 Android SDK 和签名材料。
 
@@ -26,8 +26,30 @@ Debug 输出为 `app/build/outputs/apk/debug/app-debug.apk`。Release 输出为 
 ## 当前发布方式
 
 - 发布到私有 `hongguo-app` 仓库，包含正式签名 APK、对应源码归档与 SHA-256 清单。
-- 版本 `0.1.42` / versionCode `28`，保持 `com.duanju.player` 和原正式签名；本次变更与验收边界见 [release-v0.1.42.md](release-v0.1.42.md)。
+- 版本 `0.1.43` / versionCode `29`，保持 `com.duanju.player` 和原正式签名；本次变更与验收边界见 [release-v0.1.43.md](release-v0.1.43.md)。
 - 新版接口的共享 profile 已经用户确认内置；APK 与对应源码的接收者均可读取该配置，仓库保持私有。
 - 发布前运行单测、Debug/Release Lint、Debug/Release 构建，并核对旧版公开 APK 的签名证书。
 - 对应源码归档还包含 `vendor/librempeg/` 的固定版本源码及独立 Git 元数据，可直接执行 `python3 tools/native/build_bvc2.py --source vendor/librempeg` 重建。源码包中的 `SOURCE_BUILD.md` 记录构建与安装步骤。
 - v0.1.41 原生媒体迁移增加 `vendor/mbedtls-3.6.7.tar.bz2` 和 `tools/native/patches/` 的对应源码交付项；发布归档不得遗漏这两项。原生构建脚本验证 TLS 归档摘要并在隔离副本应用补丁。
+
+## 本地发布工具
+
+`tools/release.py` 使用 Python 3.12+、Git 和 Android Build Tools 36.0.0。它只构建、校验及生成本地资产；Git 提交、推送、打标签和 GitHub Release 仍在明确授权发布后执行。CI 对 `main`、`codex/**` 和 PR 执行单测/Lint/Debug 构建及发布工具测试，不携带签名材料。
+
+```sh
+# 可在修改过程中检查原生二进制与完整源码清单。
+python3 tools/release.py check
+python3 -m unittest discover -s tools -p 'test_release.py' -v
+
+# 正式分发准备必须先提交版本及全部源码，工作树（含未跟踪文件）必须干净。
+JAVA_HOME=$(/usr/libexec/java_home -v 17) python3 tools/release.py build
+python3 tools/release.py package \
+  --librempeg-source /path/to/pinned/librempeg \
+  --mbedtls-archive /path/to/mbedtls-3.6.7.tar.bz2 \
+  --output app/build/releases/new-assets
+python3 tools/release.py verify --assets app/build/releases/new-assets
+```
+
+`build` 刷新 APK 的 Git 元数据并执行单测、Debug/Release Lint 与构建。`package` 要求输出目录不存在，仅输出 APK、对应源码 tar.gz、GPL 和 SHA256SUMS 四项；说明文件和本地日志放在另一个目录。正式证书 SHA-256 固定为 `660d706e5c983117554f75a3a540cab5abb905c5f740876314575c754a6a28f6`，包名、版本、Git 提交、唯一 arm64 原生库和 profile 都与源码逐项核验。
+
+项目源码通过 `git archive` 取自提交；librempeg 仅封装固定提交及完整 tree 对象，生成可离线构建的独立浅库，不复制原 checkout 的 hooks、reflog 和本机配置。校验会拒绝路径穿越、链接、签名材料、本机配置、重复归档条目、额外资产和摘要不匹配；共享 API profile 是已确认的交付内容。`verify` 需要当前仓库仍能读取资产所指的项目提交，以逐文件核对源码；APK 签名验证不需要私钥。此流程验证内容与来源一致，不承诺 APK 或压缩归档逐字节可重复。

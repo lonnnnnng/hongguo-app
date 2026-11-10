@@ -106,7 +106,7 @@ class RankingRegressionTest {
     }
 
     @Test fun serverResetDoesNotCacheTotalResultsUnderRejectedFilter() {
-        val requests = mutableListOf<RankingSelection>()
+        val requests = java.util.concurrent.CopyOnWriteArrayList<RankingSelection>()
         host({ _, choice, _, _ ->
             requests += choice
             page(choice, if (choice.panelFilter.isEmpty()) "total" else "wrong").copy(selectedFilter = "")
@@ -221,7 +221,7 @@ class RankingRegressionTest {
     @Test fun lateOldBoardCannotReplaceTheSelectedBoard() {
         val started = CountDownLatch(1)
         val release = CountDownLatch(1)
-        val requests = mutableListOf<RankingSelection>()
+        val requests = java.util.concurrent.CopyOnWriteArrayList<RankingSelection>()
         host({ _, choice, _, _ ->
             requests += choice
             if (choice == comic) {
@@ -249,7 +249,7 @@ class RankingRegressionTest {
     @Test fun switchingAwayAndBackWhileRequestRunsDoesNotDuplicateRequest() {
         val started = CountDownLatch(1)
         val release = CountDownLatch(1)
-        val requests = mutableListOf<RankingSelection>()
+        val requests = java.util.concurrent.CopyOnWriteArrayList<RankingSelection>()
         host({ _, choice, _, _ ->
             requests += choice
             if (choice == comic) {
@@ -277,6 +277,73 @@ class RankingRegressionTest {
         val holder = adapter.onCreateViewHolder(grid, 0)
         adapter.onBindViewHolder(holder, 0)
         return holder.title.text.toString()
+    }
+
+    @Test fun emptyContinuationPausesAutomaticPagingButManualContinuationResumes() {
+        val cursors = java.util.concurrent.CopyOnWriteArrayList<Int>()
+        host({ _, choice, cursor, _ ->
+            val offset = cursor?.offset ?: 0
+            cursors += offset
+            page(choice).copy(items = if (offset == 10) emptyList() else listOf(entry("$offset")),
+                next = RankingCursor(choice, offset + 10, "session", "", "", emptyList()))
+        }) { activity, fragment ->
+            fragment.loadMoreAutomatically(); finish(fragment)
+            fragment.loadMoreAutomatically(); finish(fragment)
+            assertEquals(listOf(0, 10), cursors)
+            assertTrue(activity.findViewById<TextView>(R.id.ranking_feedback).text.contains("点击继续"))
+            activity.findViewById<View>(R.id.ranking_feedback).performClick(); finish(fragment)
+            assertEquals(2, activity.findViewById<RecyclerView>(R.id.ranking_grid).adapter!!.itemCount)
+            fragment.loadMoreAutomatically(); finish(fragment)
+            assertEquals(listOf(0, 10, 20, 30), cursors)
+        }
+    }
+
+    @Test fun secondWorkerLoadsCurrentFilterAndOldResponseCannotRestoreOldCatalog() {
+        val started = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val filtered = all.copy(panelFilter = "cate_37")
+        val updatedCatalog = catalog.map { it.copy(name = "新版${it.name}") }
+        host({ _, choice, _, _ ->
+            if (choice == comic) { started.countDown(); release.await() }
+            page(choice, choice.category).let { if (choice == filtered) it.copy(categories = updatedCatalog) else it }
+        }) { activity, fragment ->
+            try {
+                fragment.select(comic); assertTrue(started.await(2, TimeUnit.SECONDS))
+                fragment.select(filtered)
+                awaitRanking { activity.findViewById<View>(R.id.ranking_loading).visibility == View.GONE }
+                val state = androidx.lifecycle.ViewModelProvider(fragment)[RankingState::class.java]
+                assertEquals("新版全部", state.categories.first().name)
+                fragment.select(comic)
+                release.countDown(); finish(fragment)
+                assertEquals("新版全部", state.categories.first().name)
+                assertEquals("短剧comic_series_rank", adapterTitle(activity))
+            } finally { release.countDown() }
+        }
+    }
+
+    @Test fun removedFilterLateResponseCannotReenterCache() {
+        val started = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val filtered = all.copy(panelFilter = "cate_37")
+        val withoutFilters = catalog.map { it.copy(boards = it.boards.map { board -> board.copy(filterGroups = emptyList()) }) }
+        host({ _, choice, _, _ ->
+            if (choice == filtered) {
+                started.countDown()
+                while (release.count > 0) try { release.await() } catch (_: InterruptedException) { }
+            }
+            page(choice).let { if (choice == comic) it.copy(categories = withoutFilters) else it }
+        }) { _, fragment ->
+            try {
+                fragment.select(filtered); assertTrue(started.await(2, TimeUnit.SECONDS))
+                fragment.select(comic)
+                val state = androidx.lifecycle.ViewModelProvider(fragment)[RankingState::class.java]
+                awaitRanking { state.categories == withoutFilters }
+                assertFalse(filtered in state.inFlight)
+                release.countDown(); finish(fragment)
+                assertFalse(filtered in state.pages)
+                assertFalse(filtered in state.visits)
+            } finally { release.countDown() }
+        }
     }
 
     @Test @Config(qualifiers = "w320dp-h568dp-port-night")
@@ -324,9 +391,7 @@ class RankingRegressionTest {
         } finally { controller.pause().stop().destroy() }
     }
     private fun finish(fragment: RankingFragment) {
-        val executor = RankingFragment::class.java.getDeclaredField("executor").apply { isAccessible = true }.get(fragment) as ExecutorService
-        executor.submit {}.get(4, TimeUnit.SECONDS)
-        shadowOf(Looper.getMainLooper()).idle()
+        finishRanking(fragment)
     }
 
     private fun capture(view: View, name: String) {

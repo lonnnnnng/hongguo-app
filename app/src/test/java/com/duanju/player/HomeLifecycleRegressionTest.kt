@@ -64,9 +64,6 @@ class HomeLifecycleRegressionTest {
     }
 
     private fun finishQueuedWork(fragment: RankingFragment) {
-        val executor = RankingFragment::class.java.getDeclaredField("executor")
-            .apply { isAccessible = true }.get(fragment) as ExecutorService
-        executor.submit {}.get(3, TimeUnit.SECONDS)
-        shadowOf(Looper.getMainLooper()).idle()
+        finishRanking(fragment)
     }
 }

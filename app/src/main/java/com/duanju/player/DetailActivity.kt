@@ -217,8 +217,7 @@ class DetailActivity : AppCompatActivity() {
     /** 每 30 集一组，默认选中包含第 1 集可播放剧集的分组。 */
     private fun renderGroups(data: DirectClient.SeriesDetail) {
         groupsBox.removeAllViews()
-        val total = data.list.size
-        val ranges = EpisodeGroups.ranges(total)
+        val ranges = EpisodeGroups.forIndices(data.list.map { it.index })
         if (ranges.size <= 1) {
             groupScroll.visibility = View.GONE
             episodeAdapter.submit(data.list)
@@ -227,7 +226,7 @@ class DetailActivity : AppCompatActivity() {
         }
         groupScroll.visibility = View.VISIBLE
         val firstPlayable = data.list.firstOrNull { !it.disabled }?.index ?: 1
-        val initial = EpisodeGroups.groupOf(firstPlayable, total) ?: ranges.first()
+        val initial = ranges.firstOrNull { firstPlayable in it } ?: ranges.first()
         activeGroup = initial
         ranges.forEach { range ->
             val chip = layoutInflater.inflate(R.layout.item_group_chip, groupsBox, false) as TextView
@@ -272,7 +271,7 @@ class DetailActivity : AppCompatActivity() {
         } else {
             SectionTabs.apply(tabEpisodes, tabEpisodesIndicator, tabRelated, tabRelatedIndicator)
         }
-        groupScroll.visibility = if (!show && (detail?.list?.size ?: 0) > EpisodeGroups.SIZE) View.VISIBLE else View.GONE
+        groupScroll.visibility = if (!show && EpisodeGroups.forIndices(detail?.list.orEmpty().map { it.index }).size > 1) View.VISIBLE else View.GONE
         episodeView.visibility = if (show) View.GONE else View.VISIBLE
         relatedList.visibility = if (show) View.VISIBLE else View.GONE
         if (!show) {
@@ -348,7 +347,7 @@ class DetailActivity : AppCompatActivity() {
             Intent(this, PlayerActivity::class.java)
                 .putExtra("dramaId", seriesId)
                 .putExtra("title", detail?.title ?: seriesTitle)
-                .putExtra("episodes", detail?.episodes ?: 0)
+                .putExtra("episodes", maxOf(detail?.episodes ?: 0, detail?.list?.maxOfOrNull { it.index } ?: episode))
                 .putExtra("startEpisode", episode)
                 .putExtra("cover", detail?.cover.orEmpty())
         )

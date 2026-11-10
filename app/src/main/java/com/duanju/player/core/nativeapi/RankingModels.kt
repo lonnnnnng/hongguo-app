@@ -139,7 +139,7 @@ internal object RankingResponse {
         val filters = data.text("filter_ids").ifBlank { filterIds.distinct().joinToString(",") }
         // long: 推荐榜/角色榜可合法返回空 rank_version，保留空值即可，不能因此砍掉全部续页。
         val more = data.optBoolean("has_more", cell.optBoolean("has_more")) &&
-            nextOffset > (cursor?.offset ?: 0) && session.isNotBlank() && found.isNotEmpty()
+            nextOffset in ((cursor?.offset ?: 0) + 1)..10000 && session.isNotBlank()
         val next = if (more) RankingCursor(selection, nextOffset, session, version, filters, shown) else null
         val description = categories.firstOrNull { it.id == selection.category }?.boards
             ?.firstOrNull { it.id == selection.board }?.description.orEmpty()

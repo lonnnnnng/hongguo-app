@@ -64,10 +64,20 @@ val verifyBvc2Library = tasks.register("verifyBvc2Library") {
 }
 
 val keystoreProperties = Properties()
-val keystorePropsFile = rootProject.file("keystore.properties")
+val keystorePropsFile = rootProject.file(providers.gradleProperty("hongguoSigningProperties").orElse("keystore.properties").get())
 val hasReleaseKeystore = keystorePropsFile.exists()
 if (hasReleaseKeystore) {
     keystoreProperties.load(FileInputStream(keystorePropsFile))
+}
+val verifyReleaseSigning = tasks.register("verifyReleaseSigning") {
+    doLast {
+        // long: 缺正式材料必须中止发布构建，不能生成看似成功却无法覆盖升级的 Debug 签名 APK。
+        check(hasReleaseKeystore) { "正式签名配置缺失；测试请使用 assembleDebug" }
+        check(listOf("storeFile", "storePassword", "keyAlias", "keyPassword").all {
+            !keystoreProperties.getProperty(it).isNullOrBlank()
+        }) { "正式签名配置不完整" }
+        check(rootProject.file(keystoreProperties.getProperty("storeFile")).isFile) { "正式签名文件不存在" }
+    }
 }
 
 android {
@@ -78,8 +88,8 @@ android {
         applicationId = "com.duanju.player"
         minSdk = 24
         targetSdk = 34
-        versionCode = 28
-        versionName = "0.1.42"
+        versionCode = 29
+        versionName = "0.1.43"
         // long: 迁移验收期间保留编译时对照入口，默认走原生媒体链路，避免静默失败回退掩盖问题。
         buildConfigField("boolean", "LIBREMPEG_MEDIA", providers.gradleProperty("hongguoNativeMedia").orElse("true").get())
     }
@@ -102,7 +112,7 @@ android {
     signingConfigs {
         create("release") {
             if (hasReleaseKeystore) {
-                storeFile = rootProject.file(keystoreProperties.getProperty("storeFile"))
+                storeFile = keystoreProperties.getProperty("storeFile")?.takeIf { it.isNotBlank() }?.let { rootProject.file(it) }
                 storePassword = keystoreProperties.getProperty("storePassword")
                 keyAlias = keystoreProperties.getProperty("keyAlias")
                 keyPassword = keystoreProperties.getProperty("keyPassword")
@@ -118,7 +128,7 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            signingConfig = if (hasReleaseKeystore) signingConfigs.getByName("release") else signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("release")
         }
     }
 
@@ -139,6 +149,7 @@ android.sourceSets.getByName("main").assets.srcDir(layout.buildDirectory.dir("ge
 android.sourceSets.getByName("main").jniLibs.srcDir(rootProject.file("libs/bvc2"))
 tasks.configureEach {
     if (name == "preBuild") dependsOn(stageNativeApiProfile, verifyBvc2Library)
+    if (name == "preReleaseBuild") dependsOn(verifyReleaseSigning)
 }
 
 dependencies {

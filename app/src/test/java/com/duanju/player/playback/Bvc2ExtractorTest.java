@@ -22,6 +22,18 @@ import static org.junit.Assert.*;
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 28)
 public class Bvc2ExtractorTest {
+    @Test public void invalidAtomLengthIsMalformedRatherThanUnsupportedCodec() throws Exception {
+        byte[] broken = new byte[] {0, 0, 0, 4, 'f', 't', 'y', 'p'};
+        Mp4Extractor extractor = new Mp4Extractor(SubtitleParser.Factory.UNSUPPORTED);
+        extractor.init(new Capture());
+        androidx.media3.common.ParserException error = assertThrows(androidx.media3.common.ParserException.class,
+            () -> extractor.read(input(broken, 0), new PositionHolder()));
+        assertTrue(error.contentIsMalformed);
+        assertTrue(CachedPlaybackRecovery.INSTANCE.shouldInvalidate(new androidx.media3.common.PlaybackException(
+            "cache", error, androidx.media3.common.PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED)));
+        extractor.release();
+    }
+
     @Test public void metadataModeSkipsMediaPayloadAndStopsBeforeSamples() throws Exception {
         for (String name : new String[] {"bvc2-container-fixture.mp4", "hevc-cache-fixture.mp4"}) {
             byte[] file;

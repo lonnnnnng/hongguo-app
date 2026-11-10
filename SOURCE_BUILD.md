@@ -1,6 +1,8 @@
 # 对应源码构建与安装
 
-本源码包对应 hongguo-app v0.1.42 / versionCode 28 和同名 Release APK。包含本项目的 JNI/Java/Kotlin 层、固定版本完整 librempeg 源码、Mbed TLS 3.6.7 官方源码归档及全部项目补丁。源仓库继续保持私有。
+本源码包对应 hongguo-app v0.1.43 / versionCode 29 和同名 Release APK。包含本项目的 JNI/Java/Kotlin 层、固定版本完整 librempeg 源码、Mbed TLS 3.6.7 官方源码归档及全部项目补丁。源仓库继续保持私有。
+
+v0.1.43 修复播放、缓存、选集及榜单分页的六项可靠性问题，增加榜单并发与缓存预算、清晰度回退、正式签名门禁及本地发布校验工具。此版本验收范围见 [发布记录](docs/release-v0.1.43.md)。
 
 v0.1.42 增加完整排行榜首页、题材筛选和搜索分页，丰富剧集信息并统一紧凑按钮；保留 v0.1.41 的原生媒体链路及固定依赖。此版本验收范围见 [发布记录](docs/release-v0.1.42.md)。
 
@@ -28,7 +30,7 @@ Gradle 从 `app/config/native-api-profile.json` 校验并打包相同 profile。
 
 ## 签名和安装
 
-匹配原安装的覆盖升级需要用户持有原正式签名材料，并在仓库根目录提供 `keystore.properties` 与 `keystore/`。这些文件没有包含在源码包中。没有签名材料时 Gradle 会回退到 Debug 签名，只能安装到允许该签名的新测试环境，不能覆盖正式签名安装。
+匹配原安装的覆盖升级需要用户持有原正式签名材料，并在仓库根目录提供 `keystore.properties` 与 `keystore/`。这些文件没有包含在源码包中。自 v0.1.43 起，缺少正式签名材料时直接拒绝 Release 构建；开发者可使用 `assembleDebug` 生成测试包，不能用它覆盖正式签名安装。此前 v0.1.42 已发布源码归档保留当时的构建行为，不据本文倒推历史资产。
 
 安装已签名产物的示例：
 

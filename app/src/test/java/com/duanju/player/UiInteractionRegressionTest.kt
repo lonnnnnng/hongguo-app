@@ -83,6 +83,8 @@ class UiInteractionRegressionTest {
         val controller = Robolectric.buildActivity(PlayerActivity::class.java, intent)
         val activity = controller.get()
         val requests = mutableListOf<Int>()
+        activity.mediaBackgroundGate = com.duanju.player.playback.MediaBackgroundGate {}
+        activity.loadSeries = { throw java.io.IOException("offline fixture") }
         activity.prepareEpisode = { episode, _, _, _ -> requests.add(episode); throw java.io.IOException("空响应（HTTP 200）") }
         try {
             controller.setup()

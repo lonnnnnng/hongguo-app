@@ -49,6 +49,7 @@ class MetadataPresentationRegressionTest {
         stats = listOf("173.5万收藏", "440.7万次点赞"), label = "新剧", roles = "姜月初,百花宗主")
 
     private fun finish(owner: Any) {
+        if (owner is RankingFragment) { finishRanking(owner); return }
         val executor = owner.javaClass.getDeclaredField("executor").apply { isAccessible = true }.get(owner) as ExecutorService
         executor.submit {}.get(3, TimeUnit.SECONDS)
         shadowOf(Looper.getMainLooper()).idle()

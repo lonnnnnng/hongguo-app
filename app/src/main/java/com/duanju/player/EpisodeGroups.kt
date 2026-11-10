@@ -4,6 +4,14 @@ package com.duanju.player
 object EpisodeGroups {
     const val SIZE = 30
 
+    /** long: 分集可缺号，只生成实际有剧集的数值分组，避免按条数截掉末尾真实集号。 */
+    fun forIndices(indices: List<Int>): List<IntRange> {
+        val valid = indices.filter { it > 0 }
+        val last = valid.maxOrNull() ?: return emptyList()
+        return valid.map { ((it - 1) / SIZE) * SIZE + 1 }.distinct().sorted()
+            .map { it..minOf(it + SIZE - 1, last) }
+    }
+
     /** long: 小屏或大字体时减少列数，为集号和手指保留足够宽度，常规屏仍沿用六列。 */
     fun columns(widthDp: Int, fontScale: Float): Int =
         ((widthDp - 32) / (54f * fontScale.coerceAtLeast(1f))).toInt().coerceIn(3, 6)

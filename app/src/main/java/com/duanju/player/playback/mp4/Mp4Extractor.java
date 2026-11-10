@@ -474,8 +474,9 @@ public final class Mp4Extractor implements Extractor, SeekMap {
     }
 
     if (atomSize < atomHeaderBytesRead) {
-      throw ParserException.createForUnsupportedContainerFeature(
-          "Atom size less than header length (unsupported).");
+      // long: 长度小于自身头部是文件损坏，不能归为解码能力不足，否则缓存恢复不会重新取流。
+      throw ParserException.createForMalformedContainer(
+          "Atom size less than header length.", null);
     }
 
     if ((flags & FLAG_READ_TRACK_METADATA_ONLY) != 0) {

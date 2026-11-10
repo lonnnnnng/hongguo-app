@@ -40,6 +40,9 @@ import com.duanju.player.playback.LibrempegMedia
 import com.duanju.player.playback.LibrempegSession
 import com.duanju.player.playback.MediaTrustRoots
 import com.duanju.player.playback.CurrentEpisodeCache
+import com.duanju.player.playback.MediaBackgroundGate
+import com.duanju.player.playback.SeriesCatalog
+import com.duanju.player.playback.CachedPlaybackRecovery
 import java.io.File
 import java.io.Closeable
 import java.util.concurrent.Executors
@@ -100,10 +103,17 @@ class PlayerActivity : AppCompatActivity() {
     private var cacheProtection: Closeable? = null
     private var activeRemoteClose: Closeable? = null
     private var currentCache: CurrentEpisodeCache? = null
-    private var nativePlayback = false
+    internal var mediaBackgroundGate = MediaBackgroundGate.shared
+    private var mediaLease: MediaBackgroundGate.Lease? = null
     private var backgroundMediaAllowed = false
     private var waitingForPrefetch = false
-    private var currentChapters: List<DirectClient.SeriesEpisode>? = null
+    @Volatile private var currentChapters: List<DirectClient.SeriesEpisode>? = null
+    private lateinit var catalog: SeriesCatalog
+    internal var loadSeries: (TaskCancellation) -> DirectClient.SeriesDetail = { task ->
+        NewApiClient.detail(dramaId.substringAfter(':'), "", "", task)
+    }
+    private val cacheRecoveryAttempts = HashSet<Int>()
+    private var playingIdentity: VideoCache.Identity? = null
     private val relatedCancellation = TaskCancellation()
     private var foreground = false
     private var resumeWhenForeground = true
@@ -207,6 +217,8 @@ class PlayerActivity : AppCompatActivity() {
         val savedEpisode = history?.episode ?: -1
         val savedPosition = history?.positionMs ?: 0L
         val startEpisode = intent.getIntExtra("startEpisode", 0)
+        // long: 历史总集数可能落后于实际观看集号，先保留续播目标，再异步刷新完整目录。
+        episodes = maxOf(episodes, savedEpisode, startEpisode)
         val initialEpisode = when {
             startEpisode in 1..episodes -> startEpisode
             savedEpisode in 1..episodes -> savedEpisode
@@ -252,9 +264,9 @@ class PlayerActivity : AppCompatActivity() {
             }
 
             override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
-                if (reason == Player.DISCONTINUITY_REASON_SEEK && nativePlayback) {
+                if (reason == Player.DISCONTINUITY_REASON_SEEK && mediaLease != null) {
                     backgroundMediaAllowed = false
-                    LibrempegSession.allowBackground(false)
+                    mediaLease?.allow(false)
                 }
             }
 
@@ -263,7 +275,7 @@ class PlayerActivity : AppCompatActivity() {
                 val mediaId = player.currentMediaItem?.mediaId
                 main.post {
                     if (isDestroyed || generation != playGeneration || mediaId != "$generation:$selectedEpisode") return@post
-                    showPlaybackError("播放错误：${error.message}")
+                    handlePlaybackError(error)
                 }
             }
 
@@ -407,6 +419,11 @@ class PlayerActivity : AppCompatActivity() {
         startPositionTicker()
         root.post { applyVideoAspect() }
 
+        catalog = SeriesCatalog(loadSeries) { detail ->
+            main.post { if (!isFinishing && !isDestroyed) applyCatalog(detail) }
+        }
+        // long: 离线缓存起播不等待网络；同一请求结果也供在线解析与后续选集使用。
+        catalog.refresh()
         play(selectedEpisode, pendingSeekMs)
     }
 
@@ -443,8 +460,10 @@ class PlayerActivity : AppCompatActivity() {
         activeRemoteClose?.close()
         activeRemoteClose = null
         currentCache = null
-        if (nativePlayback) LibrempegSession.allowBackground(true)
         cancelPrefetch()
+        mediaLease?.close()
+        mediaLease = null
+        if (::catalog.isInitialized) catalog.close()
         executor.shutdownNow()
         prefetchExecutor.shutdownNow()
         diagnostics.close()
@@ -452,6 +471,37 @@ class PlayerActivity : AppCompatActivity() {
         relatedCancellation.cancel()
         cacheProtection?.close()
         main.removeCallbacksAndMessages(null)
+    }
+
+    internal fun applyCatalog(detail: DirectClient.SeriesDetail) {
+        currentChapters = detail.list
+        val updated = maxOf(1, selectedEpisode, detail.episodes, detail.list.maxOfOrNull { it.index } ?: 0)
+        if (episodes != updated) {
+            episodes = updated
+            renderGroups(selectedEpisode)
+            groupScroll.visibility = if (!showingRelated && episodes > EpisodeGroups.SIZE) View.VISIBLE else View.GONE
+            updateEpisodeButtons()
+            saveProgress()
+        }
+        if (stageReady && foreground) startPrefetch(selectedEpisode, currentChapters)
+    }
+
+    internal fun handlePlaybackError(error: PlaybackException) {
+        val cached = playingFile
+        val identity = playingIdentity
+        if (cached != null && identity != null && CachedPlaybackRecovery.shouldInvalidate(error) &&
+            cacheRecoveryAttempts.add(selectedEpisode)) {
+            val position = if (pendingSeekMs > 0) pendingSeekMs else player.currentPosition.coerceAtLeast(0)
+            player.stop()
+            val removed = runCatching { VideoCache.invalidate(cached, identity) }.getOrDefault(false)
+            if (removed) {
+                com.duanju.player.core.CacheMeta.remove(this, cached)
+                android.util.Log.w("PlaybackCache", "event=invalidated episode=$selectedEpisode code=${error.errorCode}")
+                play(selectedEpisode, position)
+                return
+            }
+        }
+        showPlaybackError("播放错误：${error.message}")
     }
 
     /** 选集按 30 集分组；切换剧集时自动跳到所在分组。 */
@@ -713,7 +763,8 @@ class PlayerActivity : AppCompatActivity() {
         activeRemoteClose?.close()
         activeRemoteClose = null
         currentCache = null
-        currentChapters = null
+        playingFile = null
+        playingIdentity = null
         player.stop()
         player.clearMediaItems()
         cacheProtection?.close()
@@ -728,7 +779,10 @@ class PlayerActivity : AppCompatActivity() {
         waitingForPrefetch = waiting != null
         if (waiting == null) cancelPrefetch()
         // long: 选中正在预取的集会等待成品，此时必须放行该任务，否则首帧门槛形成互等。
-        if (nativePlayback) LibrempegSession.allowBackground(waiting != null)
+        if (BuildConfig.LIBREMPEG_MEDIA) {
+            if (mediaLease == null) mediaLease = mediaBackgroundGate.acquire()
+            mediaLease?.allow(waiting != null)
+        }
         backgroundMediaAllowed = waiting != null
         updateFullscreenEpisode()
         episodeAdapter.setSelected(episode)
@@ -774,7 +828,12 @@ class PlayerActivity : AppCompatActivity() {
         stageTmp = null
         loading.visibility = View.GONE
         failureMessage = message
-        updateMediaPriority()
+        // long: 准备失败也必须交还调度权，不能等未发生的首帧或 nativePlayback 标记恢复全局开关。
+        cancelPrefetch()
+        currentCache?.close()
+        currentCache = null
+        mediaLease?.close()
+        mediaLease = null
         playbackError.visibility = View.VISIBLE
         renderStatus()
     }
@@ -806,13 +865,13 @@ class PlayerActivity : AppCompatActivity() {
                     renderStatus()
                 }
                 val (deviceId, installId) = DirectClient.identity(this)
-                chapters = NewApiClient.chapters(seriesId, deviceId, installId, cancellation)
+                chapters = catalog.get().list
+                cancellation.check()
                 val videoId = NewApiClient.episodeVideoId(chapters, episode)
                 val media = NewApiClient.playback(seriesId, videoId, deviceId = deviceId,
                     installId = installId, cancellation = cancellation)
                 quality = media.quality
                 if (BuildConfig.LIBREMPEG_MEDIA) {
-                    LibrempegSession.allowBackground(false)
                     val trust = MediaTrustRoots.snapshot(this).absolutePath
                     val cache = CurrentEpisodeCache.create(this, outFile, media.url,
                         if (media.encrypted) media.spadeA else null, trust, quality) { file ->
@@ -849,12 +908,12 @@ class PlayerActivity : AppCompatActivity() {
                 activeRemoteClose = owner
                 currentCache = episodeCache
                 waitingForPrefetch = false
-                if (nativeMedia != null) nativePlayback = true
                 updateMediaPriority()
-                currentChapters = chapters
+                if (chapters != null) currentChapters = chapters
                 mediaQuality = quality
                 playingBytes = sizeBytes
                 playingFile = if (cacheHit) outFile else null
+                playingIdentity = if (cacheHit) VideoCache.identity(outFile) else null
                 if (size != null && size.first > 0 && size.second > 0) {
                     aspectRatio = size.second.toFloat() / size.first
                     rememberAspectRatio(aspectRatio)
@@ -960,8 +1019,9 @@ class PlayerActivity : AppCompatActivity() {
         var quality = com.duanju.player.core.CacheMeta.get(context, outFile)?.first ?: 0
         if (!cacheHit) {
             val (deviceId, installId) = DirectClient.identity(context)
-            val chapters = knownChapters
-                ?: NewApiClient.chapters(seriesId, deviceId, installId, cancellation)
+            // long: 缓存首帧可能早于目录刷新，预取共用该请求，避免同一剧同时拉两次详情。
+            val chapters = knownChapters ?: catalog.get().list
+            cancellation.check()
             val media = NewApiClient.playback(
                 seriesId, NewApiClient.episodeVideoId(chapters, next), deviceId = deviceId, installId = installId, cancellation = cancellation
             )
@@ -1281,13 +1341,14 @@ class PlayerActivity : AppCompatActivity() {
 
     /** long: 首帧前、缓冲或后台时让下载退让；恢复至少五秒缓冲后才继续，避免门槛附近反复抢占。 */
     private fun updateMediaPriority() {
-        if (!nativePlayback || !::player.isInitialized) return
+        val lease = mediaLease ?: return
+        if (!::player.isInitialized) return
         val allowed = waitingForPrefetch || (foreground && stageReady && failureMessage == null &&
             (player.playbackState == Player.STATE_ENDED ||
                 (player.playbackState == Player.STATE_READY && (!player.playWhenReady ||
                     player.totalBufferedDuration >= if (backgroundMediaAllowed) 2000 else 5000))))
         backgroundMediaAllowed = allowed
-        LibrempegSession.allowBackground(allowed)
+        lease.allow(allowed)
     }
 
     private fun startPositionTicker() {

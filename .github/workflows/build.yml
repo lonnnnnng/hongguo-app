@@ -3,7 +3,7 @@ name: Android 检查与构建
 # long: 私有源码推送需要独立构建验证，发布动作留待单独授权，避免与旧公开渠道混用。
 on:
   push:
-    branches: [main]
+    branches: [main, 'codex/**']
   pull_request:
   workflow_dispatch:
 
@@ -27,6 +27,9 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+
+      - name: 发布校验工具回归
+        run: python3 -m unittest discover -s tools -p 'test_release.py' -v
 
       - name: 测试、Lint 与 Debug 构建
         run: ./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug --no-daemon --stacktrace
