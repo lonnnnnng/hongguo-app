@@ -2,6 +2,8 @@
 
 > 本文记录 2026-11-09 的 v0.1.38 验收基线。当前源码版本、配方移除和 BVC2/POCO 验收以 [v0.1.39 发布记录](release-v0.1.39.md) 为准。
 
+> 2026-11-12 工作区改用 guoapp 的完整 Argus/Ladon 与本机注册身份；当前方案见 [guoapp 迁移记录](guoapp-migration.md)。下文内置 profile、接口路径与历史设备结果按当时基线保留。
+
 - 分支：`codex/new-api-playback`；文档仓库 `hongguo-docs` 基线 `a873f083`。
 - 验收时间：2026-11-09（北京时间）；设备仅 `emulator-5554`，AVD `KClash_Release_API35`，Android 15/API 35。
 - 包名 `com.duanju.player` 与签名身份保持不变；版本升级为 `0.1.38 / 24`，发布到私有 `hongguo-app` Release。

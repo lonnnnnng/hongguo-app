@@ -13,7 +13,9 @@ internal class NativeSigner(
     private val random: () -> Double = Math::random,
     private val device: Map<String, String> = NativeVendorConstants.device,
     private val videoUa: String = NativeVendorConstants.VIDEO_UA,
-    private val appUa: String = NativeVendorConstants.APP_UA
+    private val appUa: String = NativeVendorConstants.APP_UA,
+    // long: 允许按官方版本对照替换 license；未设置时仍使用随包默认值。
+    private val medusaLicenseId: String = System.getenv("HG_LICENSE")?.takeIf { it.isNotBlank() } ?: LICENSE_ID
 ) {
     // long: 仅保留算法回归所需的安全默认值，正式请求由 NewApiClient 注入整套内置 profile。
     constructor(clock: () -> Long, random: () -> Double) : this(
@@ -127,9 +129,9 @@ internal class NativeSigner(
         val nested = proto(f(1,111,"sint"),f(2,10,"sint"),f(3,694367,"sint"),f(5,586952199,"sint"))
         val messageRand = unsigned(rand()); val envLaunch = (random()*21).toInt()+100; val envPid = (random()*2000).toInt()+10001
         val version = device.getValue("version_name")
-        val env = proto(f(1,envLaunch,"sint"),f(2,146331399,"sint"),f(3,146331396,"sint"),f(5,7,"sint"),f(6,"v04.06.04.03-bugfix"),f(7,envPid,"sint"),f(12,deviceProto()),f(13,proto(f(1,clock()/1000,"sint"),f(2,-2,"sint"),f(4,200,"sint"))),f(14,version))
+        val env = proto(f(1,envLaunch,"sint"),f(2,146331399,"sint"),f(3,146331396,"sint"),f(5,7,"sint"),f(6,sdkBugfixVersion),f(7,envPid,"sint"),f(12,deviceProto()),f(13,proto(f(1,clock()/1000,"sint"),f(2,-2,"sint"),f(4,200,"sint"))),f(14,version))
         val queryHash = sm3(query+bodyMd5+"none".toByteArray())
-        val message = proto(f(1,hex("f7e85ffad7d7dc3bd62ac87057cf6118")),f(2,3,"sint"),f(3,messageRand,"sint"),f(4,"8662"),f(5,device.getValue("device_id")),f(6,"1588093228"),f(7,version),f(8,"v04.06.04-ml-android"),f(9,67503104,"sint"),f(10,hex("4001000000000000")),f(12,ts,"sint"),f(13,queryBodyTs),f(14,querySm3.copyOf(6)),f(15,nested),f(16,"AXYQOS6n2m60x1fVZHIrH3iol"),f(17,ts,"sint"),f(19,queryHash),f(20,"none"),f(21,312,"sint"),f(23,env),f(24,"""{"cmr":16777216,"cmr2":16777216,"un_h":1879194040,"vpn":0,"kd":0,"fkd":3672518972,"pd":-1872573247,"dyn":"","do":0,"tk":true}"""))
+        val message = proto(f(1,hex("f7e85ffad7d7dc3bd62ac87057cf6118")),f(2,3,"sint"),f(3,messageRand,"sint"),f(4,"8662"),f(5,device.getValue("device_id")),f(6,medusaLicenseId),f(7,version),f(8,sdkMlVersion),f(9,sdkVersionCode,"sint"),f(10,hex("4001000000000000")),f(12,ts,"sint"),f(13,queryBodyTs),f(14,querySm3.copyOf(6)),f(15,nested),f(16,"AXYQOS6n2m60x1fVZHIrH3iol"),f(17,ts,"sint"),f(19,queryHash),f(20,"none"),f(21,312,"sint"),f(23,env),f(24,"""{"cmr":16777216,"cmr2":16777216,"un_h":1879194040,"vpn":0,"kd":0,"fkd":3672518972,"pd":-1872573247,"dyn":"","do":0,"tk":true}"""))
         val r = rand(); val signKey = hex("8ebdfa3806ecc5cee79423e6029ed82540bc2218bb7eaef71cb691f7aa8aa2f5")
         val hash = sm3(signKey+le32(r)+signKey); val d1 = (r shr 16) and 255
         val seed = le32((((d1 shl 11) or (r ushr 24)) xor (d1 shr 5) xor d1).inv())
@@ -151,7 +153,7 @@ internal class NativeSigner(
             var x8 = (java.lang.Long.rotateRight(b8,8)+b0) xor i.toLong()
             words.add(x8); x8 = x8 xor java.lang.Long.rotateRight(b0,61); table.add(x8); b0=x8; b8=words.removeAt(0)
         }
-        val text = "$ts-1588093228-8662".toByteArray(); val padding = 16 - text.size % 16
+        val text = "$ts-$LICENSE_ID-8662".toByteArray(); val padding = 16 - text.size % 16
         val data = text+ByteArray(padding) { padding.toByte() }
         var output = le32(random)
         for (at in data.indices step 16) {
@@ -177,6 +179,15 @@ internal class NativeSigner(
         error("无法生成请求签名")
     }
     companion object {
+        // long: 与 7.4.2.32 当前安全 SDK 保持一致，Helios 与 Medusa 必须使用同一 license。
+        private const val LICENSE_ID = "646637794"
+        // long: 便于按官方版本对照排查；未设置环境变量时行为与 7.4.2.32 完全一致。
+        private val sdkMlVersion: String = System.getenv("HG_SDK_ML")?.takeIf { it.isNotBlank() }
+            ?: "v04.06.04-ml-android"
+        private val sdkBugfixVersion: String = System.getenv("HG_SDK_BUGFIX")?.takeIf { it.isNotBlank() }
+            ?: "v04.06.04.03-bugfix"
+        private val sdkVersionCode: Int = System.getenv("HG_SDK_CODE")?.toIntOrNull()
+            ?: 67503104
         fun encode(values: Map<String,String>) = values.entries.joinToString("&") { (k,v) -> "${encode(k)}=${encode(v)}" }
         fun encode(value: String): String = URLEncoder.encode(value,"UTF-8").replace("+","%20").replace("%7E","~")
     }

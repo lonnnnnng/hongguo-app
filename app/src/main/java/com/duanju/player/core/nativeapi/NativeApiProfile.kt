@@ -22,7 +22,9 @@ internal class NativeApiProfile private constructor(val device: Map<String, Stri
                 val device = fields.associateWith { key ->
                     (json.get(key) as? String)?.takeIf { it.isNotBlank() } ?: error("字段无效")
                 }
-                require(device["aid"] == "8662" && device["version_code"] == "74232" && device["version_name"] == "7.4.2.32")
+                // long: aid 固定不变；版本号允许按官方版本对照（默认仍随包内配置的 7.4.2.32）。
+                require(device["aid"] == "8662")
+                require(device.getValue("version_code").all { it.isDigit() } && device.getValue("version_name").isNotBlank())
                 val ua = root.get("user_agent") as? String ?: error("UA 无效")
                 require(ua.isNotBlank() && '\r' !in ua && '\n' !in ua)
                 return NativeApiProfile(device, ua)

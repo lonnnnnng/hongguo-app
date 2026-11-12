@@ -13,39 +13,23 @@ import java.util.concurrent.CancellationException
 import org.json.JSONArray
 import org.json.JSONObject
 
-/**
- * 7.4.2.32 接口客户端。
- *
- * long: 新接口的签名依赖最终 URL 和精确 body 字节；这里集中完成 profile 组装、单次序列化、
- * 状态码检查和响应解析，避免请求参数与参与签名的字节发生漂移。
- * 所有构建内置完整 profile，各接口使用同一身份，时间戳与签名仍按请求实时生成。
- */
+/** long: guoapp 请求方案；本机注册身份，最终 URL 与精确 body 共同参与完整签名。 */
 object NewApiClient {
-    private const val HOST_A = "https://api5-normal-sinfonlinea.fqnovel.com"
     private const val HOST_B = "https://api5-normal-sinfonlineb.fqnovel.com"
     internal var openConnection: (URL) -> HttpURLConnection = { it.openConnection() as HttpURLConnection }
     internal var diagnosticLogger: (String) -> Unit = { Log.w("NewApiClient", it) }
     @Volatile internal var configuredProfile: NativeApiProfile? = null
+    @Volatile internal var registeredDevices: GuoAppDevices? = null
 
-    /** long: 启动时读取随包配置；缺失或损坏即报错，避免其他机器悄悄换成未经验证的身份。 */
+    /** long: 启动只加载本机身份，首次网络请求在后台注册，不在主线程做联网操作。 */
     fun configure(context: Context) {
-        val bytes = try {
-            context.assets.open("native-api-profile.json").use { input ->
-                val output = java.io.ByteArrayOutputStream()
-                val buffer = ByteArray(4096)
-                while (true) {
-                    val count = input.read(buffer)
-                    if (count < 0) break
-                    require(output.size() + count <= 64 * 1024) { "新版 API profile 超限" }
-                    output.write(buffer, 0, count)
-                }
-                output.toByteArray()
-            }
-        } catch (_: Exception) {
-            error("新版 API 内置 profile 无法读取")
-        }
-        configuredProfile = NativeApiProfile.parse(bytes)
-        Log.i("NewApiClient", "profile=bundled")
+        val prefs = context.applicationContext.getSharedPreferences("guoapp-device-v1", Context.MODE_PRIVATE)
+        registeredDevices = GuoAppDevices(
+            load = { GuoAppDevices.decode(prefs.getString("identity", null)) },
+            save = { check(prefs.edit().putString("identity", GuoAppDevices.encode(it)).commit()) { "设备身份保存失败" } },
+            register = ::registerDevice
+        )
+        Log.i("NewApiClient", "profile=guoapp-local-device")
     }
 
     class Playback(
@@ -54,7 +38,8 @@ object NewApiClient {
         val spadeA: String?,
         val quality: Int,
         val durationSec: Double,
-        val definitions: List<String>
+        val definitions: List<String>,
+        val alternatives: List<String> = emptyList()
     )
 
     class ApiException(message: String, val kind: Kind = Kind.OTHER, cause: Throwable? = null,
@@ -62,36 +47,38 @@ object NewApiClient {
         enum class Kind { EMPTY, HTTP, BUSINESS, STRUCTURE, MEDIA, NETWORK, OTHER }
     }
 
-    fun home(deviceId: String, installId: String, cancellation: TaskCancellation? = null): DirectClient.HomePage {
-        val doc = call("/reading/bookapi/bookmall/homepage/v/", mapOf("tab_type" to "26"), null,
-            deviceId, installId, cancellation)
-        val cells = doc.optJSONArray("data") ?: throw ApiException("新版首页缺少 data", ApiException.Kind.STRUCTURE)
-        val items = cards(cells).ifEmpty { category(deviceId, installId, cancellation) }
-        return DirectClient.HomePage(items, 0, "", false, emptyList(), emptyList())
-    }
-
-    private fun category(deviceId: String, installId: String, cancellation: TaskCancellation?): List<DirectClient.HomeDrama> {
+    fun home(deviceId: String, installId: String, cancellation: TaskCancellation? = null, offset: Int = 0,
+        sessionId: String = "", genre: String? = null): DirectClient.HomePage {
+        val selected = genre ?: "short_play"
+        require(selected in setOf("short_play", "comic_series", "ai_series") && offset in 0..1_000_000)
         val selectItems = JSONObject()
             .put("category_dim_epoch", JSONArray())
             .put("online_time", JSONArray())
             .put("gender", JSONArray())
             .put("category_dim_role", JSONArray())
-            .put("genre", JSONArray().put("short_play"))
+            .put("genre", JSONArray().put(selected))
             .put("sort", JSONArray())
-            .put("category_dim_theme", JSONArray())
+            .put("category_dim_theme", JSONArray()).put("creation_status", JSONArray())
         val body = JSONObject()
             .put("filter_ids", "")
-            .put("req_scene", "default")
-            .put("offset", 0)
+            .put("req_scene", if (selected == "short_play") "default" else selected)
+            .put("offset", offset)
             .put("need_selector_panel", false)
-            .put("limit", 18)
+            .put("limit", 54)
             .put("select_items", selectItems)
-            .put("session_id", "")
+            .put("session_id", sessionId)
             .put("req_type", "only_content")
-            .put("client_req_type", 3)
-        val doc = callAt(HOST_B, "/reading/distribution/category/landpage/v1/", emptyMap(), body,
+            .put("client_req_type", if (offset == 0) 3 else 2)
+        val doc = callAt(GuoAppProfile.HOST, "/reading/distribution/category/landpage/v/", emptyMap(), body,
             deviceId, installId, cancellation)
-        return cards(JSONObject().put("video_data", doc.optJSONObject("data")?.optJSONArray("video_data") ?: JSONArray()))
+        val data = doc.optJSONObject("data") ?: throw ApiException("首页缺少 data", ApiException.Kind.STRUCTURE)
+        val items = cards(JSONObject().put("video_data", data.optJSONArray("video_data") ?: JSONArray()))
+        val next = data.optInt("next_offset", offset)
+        val session = data.optString("session_id")
+        val more = flag(data.opt("has_more")) && next > offset && next <= 1_000_000 && items.isNotEmpty()
+        return DirectClient.HomePage(items, next, session, more,
+            listOf(DirectClient.HomeFilter("short_play", "真人剧"), DirectClient.HomeFilter("comic_series", "漫剧"),
+                DirectClient.HomeFilter("ai_series", "AI剧")))
     }
 
     fun rankingPage(selection: RankingSelection = RankingSelection(), cursor: RankingCursor? = null,
@@ -130,9 +117,7 @@ object NewApiClient {
         require(cursor == null || (cursor.keyword == q && cursor.offset in 1..10000 &&
             cursor.searchId.isNotBlank() && cursor.passback.isNotBlank()))
         val params = linkedMapOf(
-            "query" to q, "tab_type" to "11", "tab_name" to "store", "offset" to (cursor?.offset ?: 0).toString(),
-            "count" to "20", "search_source" to "1", "clicked_content" to "page_search_button",
-            "bookshelf_search_plan" to "4", "bookstore_tab" to "8"
+            "query" to q, "tab_type" to "29", "offset" to (cursor?.offset ?: 0).toString(), "count" to "10"
         )
         cursor?.let {
             params["search_id"] = it.searchId
@@ -142,21 +127,25 @@ object NewApiClient {
     }
 
     fun detail(seriesId: String, deviceId: String, installId: String, cancellation: TaskCancellation? = null): DirectClient.SeriesDetail {
-        val body = JSONObject()
-            .put("series_id", seriesId)
-            .put("biz_param", JSONObject().put("video_platform", 3).put("video_id_type", 1))
-        val doc = call("/novel/player/multi_video_detail/v1/", emptyMap(), body,
+        require(seriesId.matches(Regex("[0-9]{1,32}")))
+        val body = JSONObject().put("series_id", seriesId)
+        val doc = call("/novel/player/video_detail/v1/", emptyMap(), body,
             deviceId, installId, cancellation)
-        val video = doc.optJSONObject("data")?.optJSONObject(seriesId)?.optJSONObject("video_data")
+        val video = doc.optJSONObject("data")?.optJSONObject("video_data")
             ?: throw ApiException("新版详情无该剧数据", ApiException.Kind.STRUCTURE)
+        if (video.optString("series_id_str").ifBlank { video.optString("series_id") } != seriesId)
+            throw ApiException("详情与请求剧集不符", ApiException.Kind.STRUCTURE)
         val rows = video.optJSONArray("video_list") ?: throw ApiException("新版详情无分集", ApiException.Kind.STRUCTURE)
         val episodes = ArrayList<DirectClient.SeriesEpisode>(rows.length())
         for (i in 0 until rows.length()) {
-            val row = rows.optJSONObject(i) ?: continue
+            val row = rows.optJSONObject(i) ?: throw ApiException("详情分集格式异常", ApiException.Kind.STRUCTURE)
             val vid = row.optString("vid")
-            if (vid.isBlank()) continue
+            if (vid.isBlank()) throw ApiException("详情分集 ID 缺失", ApiException.Kind.STRUCTURE)
+            val parent = row.optString("series_id_str").ifBlank { row.optString("series_id") }
+            if (parent.isNotBlank() && parent != seriesId)
+                throw ApiException("详情混入其他剧集分集", ApiException.Kind.STRUCTURE)
             episodes += DirectClient.SeriesEpisode(
-                index = row.optInt("vid_index", i + 1),
+                index = row.optInt("vid_index", -1),
                 vid = vid,
                 durationSec = row.optInt("duration", 0),
                 disabled = flag(row.opt("disable_play"))
@@ -164,6 +153,10 @@ object NewApiClient {
         }
         episodes.sortBy { it.index }
         if (episodes.isEmpty()) throw ApiException("新版详情分集为空", ApiException.Kind.STRUCTURE)
+        // long: 禁播或缺集不能改变后续集号；同号重复和跨剧分集必须拒绝，避免错播。
+        if (episodes.map { it.vid }.distinct().size != episodes.size || episodes.map { it.index }.distinct().size != episodes.size ||
+            episodes.any { it.index < 1 })
+            throw ApiException("详情分集编号异常", ApiException.Kind.STRUCTURE)
         val categories = DramaMetadata.categories(video)
         val secondary = DramaMetadata.labels(video.opt("secondary_infos"))
         val episodeCount = maxOf(video.optInt("episode_cnt", episodes.size), episodes.maxOf { it.index })
@@ -227,16 +220,10 @@ object NewApiClient {
         require(quality in setOf("480p", "720p", "1080p"))
         val body = JSONObject()
             .put("video_id", videoId)
-            .put("series_id", seriesId)
+            .put("content_type", 1)
             .put("biz_param", JSONObject()
                 .put("video_platform", 3)
-                .put("video_id_type", 0)
-                .put("device_level", 3)
-                .put("need_all_video_definition", true)
-                .put("need_mp4_align", false)
-                .put("use_os_player", false)
-                .put("screen_width_px", "1080")
-                .put("source", 2))
+                .put("need_all_video_definition", true))
         return try {
             parsePlayback(call("/novel/player/video_model/v1/", emptyMap(), body, deviceId, installId, cancellation), quality)
         } catch (e: ApiException) {
@@ -246,37 +233,7 @@ object NewApiClient {
     }
 
     private fun parsePlayback(doc: JSONObject, quality: String): Playback {
-        val raw = doc.optJSONObject("data")?.opt("video_model")
-        val model = when (raw) {
-            is JSONObject -> raw
-            is String -> runCatching { JSONObject(raw) }.getOrNull()
-            else -> null
-        } ?: throw ApiException("新版播放模型结构异常", ApiException.Kind.STRUCTURE)
-        if (model.optInt("status", -1) != 10) throw ApiException("新版播放模型不可用", ApiException.Kind.BUSINESS)
-        val rows = model.optJSONArray("video_list") ?: throw ApiException("新版播放模型无清晰度", ApiException.Kind.STRUCTURE)
-        // long: 首选目标清晰度，缺失时使用不高于目标的最高档；不按编码过滤，BVC2 唯一资源仍需可播。
-        val candidates = (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }
-            .filter { it.optString("main_url").isNotBlank() }
-            .map { qualityNumber(it.optJSONObject("video_meta")?.optString("definition").orEmpty()) to it }
-            .filter { it.first > 0 }.sortedByDescending { it.first }
-        val selected = (candidates.firstOrNull { it.first <= qualityNumber(quality) } ?: candidates.lastOrNull())?.second
-            ?: throw ApiException("新版播放模型没有可播放清晰度", ApiException.Kind.MEDIA)
-        var url = selected.optString("main_url").trim()
-        if (!url.startsWith("http://") && !url.startsWith("https://")) {
-            url = runCatching { String(decode64(url), Charsets.UTF_8) }.getOrNull().orEmpty()
-        }
-        val uri = runCatching { URI(url) }.getOrNull()
-        if (uri?.scheme != "https" || uri.host.isNullOrBlank() || uri.rawUserInfo != null)
-            throw ApiException("新版媒体地址不是安全 HTTPS", ApiException.Kind.MEDIA)
-        val encryption = selected.optJSONObject("encrypt_info") ?: JSONObject()
-        val encrypted = flag(encryption.opt("encrypt"))
-        val spade = encryption.optString("spade_a").ifBlank { null }
-        if (encrypted && (encryption.optString("encryption_method") != "cenc-aes-ctr" || spade == null))
-            throw ApiException("新版媒体加密信息不完整", ApiException.Kind.MEDIA)
-        val definition = selected.optJSONObject("video_meta")?.optString("definition").orEmpty()
-        val height = Regex("(\\d{3,4})p").find(definition)?.groupValues?.get(1)?.toIntOrNull() ?: 0
-        return Playback(url, encrypted, spade, height, model.optDouble("video_duration", 0.0),
-            (0 until rows.length()).mapNotNull { rows.optJSONObject(it)?.optJSONObject("video_meta")?.optString("definition") })
+        return GuoAppPlayback.parse(doc, qualityNumber(quality))
     }
 
     private fun referencePlayback(seriesId: String, videoId: String, quality: String, deviceId: String,
@@ -299,7 +256,7 @@ object NewApiClient {
             fallbackUri.port !in setOf(-1, 443) || fallbackUri.rawUserInfo != null ||
             fallbackUri.rawFragment != null || !fallbackUri.rawPath.orEmpty().startsWith("/video/fplay/"))
             throw ApiException("兼容播放地址不受支持", ApiException.Kind.STRUCTURE)
-        val info = send(NativeSigner.Request(fallbackUrl, mapOf("Referer" to "https://novel.snssdk.com/", "User-Agent" to requiredProfile().userAgent), null), cancellation)
+        val info = send(NativeSigner.Request(fallbackUrl, mapOf("Referer" to "https://novel.snssdk.com/", "User-Agent" to GuoAppProfile.USER_AGENT), null), cancellation)
         checkCodes(info)
         val videoInfo = info.optJSONObject("video_info") ?: throw ApiException("兼容资源缺少 video_info", ApiException.Kind.STRUCTURE)
         checkCodes(videoInfo)
@@ -370,23 +327,55 @@ object NewApiClient {
             ?: mapOf("1920" to 1080, "1280" to 720, "1024" to 576, "854" to 480, "640" to 360)[value]
             ?: value.toIntOrNull() ?: 0
 
-    private fun requiredProfile(): NativeApiProfile = configuredProfile
-        ?: throw ApiException("新版 API 内置 profile 尚未加载", ApiException.Kind.OTHER)
-
     private fun call(path: String, values: Map<String, String>, body: JSONObject?, deviceId: String,
         installId: String, cancellation: TaskCancellation?): JSONObject =
-        callAt(HOST_A, path, values, body, deviceId, installId, cancellation)
+        callAt(GuoAppProfile.HOST, path, values, body, deviceId, installId, cancellation)
 
     private fun callAt(host: String, path: String, values: Map<String, String>, body: JSONObject?, deviceId: String,
         installId: String, cancellation: TaskCancellation?): JSONObject {
         val bytes = body?.toString()?.toByteArray(Charsets.UTF_8)
-        // long: 保留调用层参数兼容旧入口，但新版请求只认整套内置身份，不混入旧随机 ID。
-        val profile = requiredProfile()
-        val device = profile.device
-        val userAgent = profile.userAgent
-        val request = NativeSigner(device = device, videoUa = userAgent, appUa = userAgent)
-            .sign(host + path, device + values, bytes)
-        return send(request, cancellation)
+        val devices = registeredDevices ?: throw ApiException("设备身份尚未初始化", ApiException.Kind.OTHER)
+        var identity = devices.ensure(cancellation)
+        for (attempt in 0..1) {
+            awaitRequestSlot(cancellation)
+            val request = GuoAppSigner().request(host + path, GuoAppProfile.query(identity) + values, bytes)
+            try { return send(request, cancellation) }
+            catch (error: ApiException) {
+                if (error.kind != ApiException.Kind.EMPTY || attempt != 0) throw error
+                // long: 仅空正文尝试一次重新注册；业务拒绝不换号，避免无界重试掩盖签名错误。
+                identity = devices.ensure(cancellation, identity)
+            }
+        }
+        error("request attempts exhausted")
+    }
+
+    internal fun registerDevice(cancellation: TaskCancellation?): GuoAppIdentity {
+        awaitRequestSlot(cancellation)
+        val now = System.currentTimeMillis()
+        val query = GuoAppProfile.device + mapOf("req_id" to java.util.UUID.randomUUID().toString(), "_rticket" to now.toString())
+        val request = NativeSigner.Request(GuoAppProfile.REGISTER_URL + "?" + GuoAppProfile.encode(query),
+            mapOf("User-Agent" to GuoAppProfile.USER_AGENT, "Accept" to "application/json", "Content-Type" to "application/json; charset=utf-8"),
+            GuoAppProfile.registration(now))
+        val result = send(request, cancellation)
+        val identity = GuoAppIdentity(result.optString("device_id_str").ifBlank { result.optString("device_id") },
+            result.optString("install_id_str").ifBlank { result.optString("install_id") })
+        if (!identity.valid()) throw ApiException("设备注册未返回有效身份", ApiException.Kind.STRUCTURE)
+        return identity
+    }
+
+    private val requestSlot = java.util.concurrent.locks.ReentrantLock()
+    private var lastRequestNanos = 0L
+    private fun awaitRequestSlot(cancellation: TaskCancellation?) {
+        while (!requestSlot.tryLock(100, java.util.concurrent.TimeUnit.MILLISECONDS)) cancellation?.check()
+        try {
+            while (true) {
+                cancellation?.check()
+                val delay = 300_000_000L - (System.nanoTime() - lastRequestNanos)
+                if (delay <= 0) break
+                java.util.concurrent.TimeUnit.NANOSECONDS.sleep(minOf(delay, 50_000_000L))
+            }
+            lastRequestNanos = System.nanoTime()
+        } finally { requestSlot.unlock() }
     }
 
     private fun send(request: NativeSigner.Request, cancellation: TaskCancellation?): JSONObject {
@@ -398,7 +387,8 @@ object NewApiClient {
             uri.rawPath.contains("/search/") -> "search"
             uri.rawPath.contains("/plan/") -> "series"
             uri.rawPath.contains("/cell/change/") -> "ranking"
-            uri.rawPath.contains("/multi_video_detail/") -> "detail"
+            uri.rawPath.contains("/video_detail/") || uri.rawPath.contains("/multi_video_detail/") -> "detail"
+            uri.rawPath.contains("/device_register/") -> "device_register"
             uri.rawPath.contains("/homepage/") -> "home"
             uri.rawPath.contains("/category/") -> "category"
             else -> "api"

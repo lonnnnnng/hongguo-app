@@ -8,36 +8,7 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-// long: 新接口统一使用已验收的完整身份；独立构建也携带相同配置，不能缺字段后回退随机身份。
-val nativeProfileSource = providers.gradleProperty("hongguoApiProfile")
-    .map { rootProject.file(it) }
-    .orElse(layout.projectDirectory.file("config/native-api-profile.json").asFile)
-val stagedNativeProfile = layout.buildDirectory.file("generated/nativeApiProfile/assets/native-api-profile.json")
-val stageNativeApiProfile = tasks.register("stageNativeApiProfile") {
-    inputs.file(nativeProfileSource)
-    outputs.file(stagedNativeProfile)
-    outputs.upToDateWhen { false }
-    doLast {
-        val target = stagedNativeProfile.get().asFile
-        val source = nativeProfileSource.get()
-        require(source.isFile) { "新版 API profile 文件不存在" }
-        require(source.length() in 1..65536) { "新版 API profile 大小无效" }
-        val raw = JsonSlurper().parse(source) as? Map<*, *> ?: error("新版 API profile 格式无效")
-        require(raw.keys == setOf("schema", "device", "user_agent") && raw["schema"] == 1)
-        val device = raw["device"] as? Map<*, *> ?: error("新版 API profile device 无效")
-        val expected = ("klink_egdi iid device_id ac channel aid app_name version_code version_name " +
-            "device_platform os ssmix device_type device_brand language os_api os_version manifest_version_code " +
-            "resolution dpi update_version_code pv_player gender need_personal_recommend player_so_load " +
-            "is_android_pad_screen host_abi rom_version compliance_status cdid dragon_device_type user_is_login")
-            .split(' ').toSet()
-        require(device.keys == expected && device.values.all { it is String && it.isNotBlank() })
-        require(device["aid"] == "8662" && device["version_code"] == "74232" && device["version_name"] == "7.4.2.32")
-        val userAgent = raw["user_agent"] as? String ?: error("新版 API profile UA 无效")
-        require(userAgent.isNotBlank() && '\r' !in userAgent && '\n' !in userAgent)
-        target.parentFile.mkdirs()
-        target.writeBytes(source.readBytes())
-    }
-}
+// long: 请求环境随源码维护；设备身份首次联网注册并保存在本机，不再打包共享 profile。
 
 val verifyBvc2Library = tasks.register("verifyBvc2Library") {
     val manifest = rootProject.file("libs/bvc2/build-manifest.json")
@@ -88,8 +59,8 @@ android {
         applicationId = "com.duanju.player"
         minSdk = 24
         targetSdk = 34
-        versionCode = 29
-        versionName = "0.1.43"
+        versionCode = 30
+        versionName = "0.1.44"
         // long: 迁移验收期间保留编译时对照入口，默认走原生媒体链路，避免静默失败回退掩盖问题。
         buildConfigField("boolean", "LIBREMPEG_MEDIA", providers.gradleProperty("hongguoNativeMedia").orElse("true").get())
     }
@@ -144,11 +115,10 @@ android {
     }
 }
 
-android.sourceSets.getByName("main").assets.srcDir(layout.buildDirectory.dir("generated/nativeApiProfile/assets"))
 // long: ByteVC2 静态封装所需解码组件，普通构建直接使用固定来源的 arm64 产物。
 android.sourceSets.getByName("main").jniLibs.srcDir(rootProject.file("libs/bvc2"))
 tasks.configureEach {
-    if (name == "preBuild") dependsOn(stageNativeApiProfile, verifyBvc2Library)
+    if (name == "preBuild") dependsOn(verifyBvc2Library)
     if (name == "preReleaseBuild") dependsOn(verifyReleaseSigning)
 }
 

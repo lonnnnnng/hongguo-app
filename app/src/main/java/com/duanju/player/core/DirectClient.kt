@@ -75,7 +75,7 @@ object DirectClient {
         return (1_000_000_000_000_000_000L + positive).toString()
     }
 
-    // long: 保留调用层的本地身份；新版请求始终使用内置完整 profile，不用这些值覆盖它。
+    // long: 保留旧调用方的本地标识兼容；业务请求使用 GuoAppDevices 注册并持久化的身份。
     fun identity(context: Context): Pair<String, String> {
         val prefs = context.getSharedPreferences("duanju", Context.MODE_PRIVATE)
         var dev = prefs.getString("direct_device", null)

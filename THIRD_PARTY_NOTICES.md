@@ -8,11 +8,20 @@ Range 解密和 Media3 DataSource 代码基于 `hongguo-docs` 中声明的 GPL-3
 时，需要同时提供对应源码、构建脚本、安装信息和 GPL-3.0-only 许可文本。
 许可文本位于 [licenses/GPL-3.0-only.txt](licenses/GPL-3.0-only.txt)。
 
-按用户确认，`app/config/native-api-profile.json` 内置来自私有文档仓库的完整测试
-profile，所有构建默认随包携带，可通过 `-PhongguoApiProfile=...` 整体替换。
-该文件含共享设备关联身份，APK 接收者可读取，仓库和 Release 均保持私有。
-不归档请求签名、Cookie、动态媒体地址或内容密钥。身份与验收边界见
-[迁移记录](docs/new-api-migration.md)。
+`GuoAppSigner.kt`、`GuoAppProfile.kt`、`GuoAppDevices.kt`、`GuoAppPlayback.kt`
+以及 `NewApiClient.kt` 中的注册、单剧详情和取流流程，移植或适配自
+`Xanerix/guoapp` 提交 `62fb9d4e778e2f44c6ac64da7368921630b2dc5f`：
+`native/sources/provider_hongguo_player_sign.go`、`provider_hongguo_comment_sign.go`
+（SM3/填充与签名对照）、`provider_hongguo_app.go`、`provider_hongguo_device.go`、
+`provider_hongguo_detail.go`、`provider_hongguo_search.go`、`provider_hongguo_catalog.go`
+与 `provider_hongguo_native_media.go`。上游以 GPLv3 发布，改编文件使用 GPL-3.0-only；
+保留上述来源与对应许可文本。来源：<https://github.com/Xanerix/guoapp>。
+
+本次改编将 Go 请求/签名逻辑接入 Kotlin，继续使用本工程的 Media3/librempeg 播放管线，
+不依赖外部签名服务。设备身份首次联网注册并保存在本机，不再打包
+`app/config/native-api-profile.json`；该文件仅保留历史研究用途。
+不归档请求签名、Cookie、动态媒体地址或内容密钥。当前身份和验收边界见
+[guoapp 迁移记录](docs/guoapp-migration.md)，旧基线见 [历史记录](docs/new-api-migration.md)。
 
 `org.bouncycastle:bcprov-jdk18on:1.79` 按其上游许可随 Gradle 依赖使用，用于
 SM3 摘要实现。

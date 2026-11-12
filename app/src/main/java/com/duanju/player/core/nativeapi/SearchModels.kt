@@ -25,7 +25,9 @@ internal object SearchResponse {
         val tabs = doc.optJSONArray("search_tabs") ?: doc.optJSONObject("data")?.optJSONArray("search_tabs")
             ?: throw NewApiClient.ApiException("新版搜索缺少 search_tabs", NewApiClient.ApiException.Kind.STRUCTURE)
         val tab = (0 until tabs.length()).mapNotNull { tabs.optJSONObject(it) }
-            .firstOrNull { it.optInt("tab_type", -1) == 11 } ?: return SearchPage(emptyList())
+            .firstOrNull { it.optInt("tab_type", -1) == 29 }
+            ?: (0 until tabs.length()).mapNotNull { tabs.optJSONObject(it) }.firstOrNull { it.optInt("tab_type", -1) == 11 }
+            ?: return SearchPage(emptyList())
         val found = linkedMapOf<String, SearchEntry>()
         fun visit(node: Any?, depth: Int) {
             if (depth > 32) throw NewApiClient.ApiException("搜索卡片层级过深", NewApiClient.ApiException.Kind.STRUCTURE)
@@ -49,9 +51,10 @@ internal object SearchResponse {
         }
         visit(tab.optJSONArray("data"), 0)
         val more = flag(tab.opt("has_more"))
-        val offset = tab.optInt("next_offset", -1)
-        val searchId = tab.text("search_id")
-        val passback = tab.text("passback")
+        val nativeTab = tab.optInt("tab_type", -1) == 29
+        val offset = tab.optInt("next_offset", if (nativeTab && more) (cursor?.offset ?: 0) + 10 else -1)
+        val searchId = tab.text("search_id").ifBlank { if (nativeTab) cursor?.searchId.orEmpty() else "" }
+        val passback = tab.text("passback").ifBlank { if (nativeTab) offset.toString() else "" }
         // long: 一页可展开多季，也可能只有非短剧内容，游标推进与可见卡片数量无关。
         val valid = offset in 1..10000 && offset > (cursor?.offset ?: 0) && searchId.isNotBlank() && passback.isNotBlank()
         return SearchPage(found.values.toList(),
@@ -61,13 +64,13 @@ internal object SearchResponse {
 
     private fun entry(row: JSONObject): SearchEntry? {
         val detail = row.optJSONObject("video_detail")
-        val id = row.text("series_id")
+        val id = row.text("series_id_str").ifBlank { row.text("series_id") }.ifBlank { detail?.text("series_id_str").orEmpty() }
         val episodes = row.optInt("episode_cnt").takeIf { it > 0 }
             ?: detail?.optInt("episode_cnt", 0)?.takeIf { it > 0 } ?: 0
         // long: 综合搜索混有单集视频；正数系列 ID、集数和未被明确否定的 episode 才可进入整剧详情。
         if (!id.matches(Regex("[0-9]{1,24}")) || id.all { it == '0' } || episodes <= 0 ||
             (row.has("episode") && !row.isNull("episode") && !flag(row.opt("episode")))) return null
-        val title = row.text("title").ifBlank { detail?.text("series_title").orEmpty() }
+        val title = row.text("title").ifBlank { row.text("series_title") }.ifBlank { detail?.text("series_title").orEmpty() }
         if (title.isBlank()) return null
         val reason = runCatching { JSONObject(row.text("recommend_reason_list")) }.getOrNull()
         val tag = row.optJSONObject("tag_info")?.text("text").orEmpty()
@@ -89,10 +92,10 @@ internal object SearchResponse {
         }
         return SearchEntry(HomeDrama(
             id, title, episodes,
-            row.text("cover").ifBlank { detail?.text("series_cover").orEmpty() }.ifBlank { null },
+            row.text("cover").ifBlank { row.text("series_cover") }.ifBlank { detail?.text("series_cover").orEmpty() }.ifBlank { null },
             score, row.optLong("play_cnt", row.optLong("play_count", 0)).coerceAtLeast(0),
             tag.ifBlank { null }, null,
-            detail?.text("series_intro").orEmpty().ifBlank { row.text("video_desc") },
+            detail?.text("series_intro").orEmpty().ifBlank { row.text("series_intro") }.ifBlank { row.text("video_desc") },
             row.optInt("content_type", 0), row.text("rec_text"),
             categories.take(3).joinToString(" · ").ifBlank { row.text("category") }, 0
         ), if (playable) episodeText else "暂不可播放 · $episodeText".trimEnd(' ', '·'), recommendation, playable)

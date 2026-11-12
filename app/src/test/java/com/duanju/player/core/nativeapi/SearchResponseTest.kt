@@ -74,4 +74,17 @@ class SearchResponseTest {
         assertEquals("10万收藏", result.recommendation)
         assertEquals("新剧", result.drama.tag)
     }
+
+    @Test fun shortDramaTabUsesSeriesFieldsAndAdvancesNativeTenItemOffset() {
+        val source = JSONObject().put("tab_type", 29).put("has_more", true).put("search_id", "short-session")
+            .put("data", JSONArray().put(cell(JSONObject().put("series_id_str", "123").put("series_title", "短剧名称")
+                .put("series_cover", "https://img.invalid/a.jpg").put("episode_cnt", 30).put("series_intro", "简介"))))
+        val first = parse(source)
+        assertEquals("短剧名称", first.items.single().drama.title)
+        assertEquals("简介", first.items.single().drama.subTitle)
+        assertEquals(10, first.next!!.offset)
+        assertEquals("10", first.next!!.passback)
+        source.remove("search_id")
+        assertEquals(20, parse(source, first.next).next!!.offset)
+    }
 }

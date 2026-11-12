@@ -11,6 +11,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertThrows
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
@@ -21,6 +22,7 @@ class NativeApiClientTest {
 
     private var previousLogger: (String) -> Unit = {}
     private var previousProfile: NativeApiProfile? = null
+    private var previousDevices: GuoAppDevices? = null
     private lateinit var testProfile: NativeApiProfile
 
     @Before fun silenceSafeDiagnostics() {
@@ -29,11 +31,14 @@ class NativeApiClientTest {
         previousProfile = NewApiClient.configuredProfile
         testProfile = NativeApiProfile.parse(syntheticProfile().toString().toByteArray())
         NewApiClient.configuredProfile = testProfile
+        previousDevices = NewApiClient.registeredDevices
+        NewApiClient.registeredDevices = GuoAppDevices({ GuoAppIdentity(device, install) }, {}, { GuoAppIdentity(device, install) })
     }
 
     @After fun restoreSafeDiagnostics() {
         NewApiClient.diagnosticLogger = previousLogger
         NewApiClient.configuredProfile = previousProfile
+        NewApiClient.registeredDevices = previousDevices
     }
 
     @Test fun signedPostUsesExactBodyAndNewHeaders() {
@@ -96,8 +101,8 @@ class NativeApiClientTest {
         NewApiClient.openConnection = { url ->
             seen += url
             val payload = when {
-                url.path.contains("homepage") -> """{"code":0,"data":[{"cell_data":[{"video_data":[{"series_id":"12345","title":"首页短剧","cover":"https://img.invalid/a.jpg","episode_cnt":30}]}]}]}"""
-                else -> """{"code":0,"search_tabs":[{"tab_type":11,"data":[{"video_data":[{"series_id":"67890","title":"搜索短剧","cover":"https://img.invalid/b.jpg","episode_cnt":12}]}]}]}"""
+                url.path.contains("landpage") -> """{"code":0,"data":{"video_data":[{"series_id":"12345","title":"首页短剧","cover":"https://img.invalid/a.jpg","episode_cnt":30}],"has_more":false}}"""
+                else -> """{"code":0,"search_tabs":[{"tab_type":29,"data":[{"video_data":[{"series_id":"67890","title":"搜索短剧","cover":"https://img.invalid/b.jpg","episode_cnt":12}]}]}]}"""
             }
             FakeConnection(url, payload)
         }
@@ -108,9 +113,9 @@ class NativeApiClientTest {
             assertEquals("https://img.invalid/a.jpg", home.items.single().cover)
             assertEquals("67890", search.single().id)
             assertEquals(0, search.single().rank)
-            assertEquals("/reading/bookapi/bookmall/homepage/v/", seen[0].path)
+            assertEquals("/reading/distribution/category/landpage/v/", seen[0].path)
             assertEquals("/reading/bookapi/search/tab/v/", seen[1].path)
-            assertEquals("26", query(seen[0])["tab_type"])
+            assertEquals("29", query(seen[1])["tab_type"])
             assertEquals("关键字", query(seen[1])["query"])
         } finally {
             NewApiClient.openConnection = previous
@@ -138,13 +143,13 @@ class NativeApiClientTest {
         } finally { NewApiClient.openConnection = previous }
     }
 
-    @Test fun differentInstallationsUseBundledIdentityForGetAndPost() {
+    @Test fun legacyCallerIdsCannotOverrideRegisteredIdentityForGetAndPost() {
         val seen = mutableListOf<FakeConnection>()
         val previous = NewApiClient.openConnection
         NewApiClient.openConnection = { url ->
             val payload = if (url.path.contains("search"))
                 """{"code":0,"search_tabs":[{"tab_type":11,"data":[]}]}"""
-            else """{"code":0,"data":{"12345":{"video_data":{"video_list":[{"vid":"first","vid_index":1}]}}}}"""
+            else """{"code":0,"data":{"video_data":{"series_id":"12345","video_list":[{"vid":"first","vid_index":1}]}}}"""
             FakeConnection(url, payload).also { seen += it }
         }
         try {
@@ -152,10 +157,11 @@ class NativeApiClientTest {
             NewApiClient.detail("12345", "machine-b", "install-b")
             for (request in seen) {
                 val query = query(request.url)
-                assertEquals(testProfile.device, query.filterKeys { it in NativeApiProfile.fields })
-                assertEquals(testProfile.userAgent, request.getRequestProperty("User-Agent"))
-                assertTrue(query["ts"]!!.toLong() > 0)
-                assertTrue(request.getRequestProperty("x-medusa").isNotBlank())
+                assertEquals(GuoAppProfile.query(GuoAppIdentity(device, install)), query.filterKeys { it != "_rticket" && it in GuoAppProfile.query(GuoAppIdentity(device, install)) })
+                assertEquals(GuoAppProfile.USER_AGENT, request.getRequestProperty("User-Agent"))
+                assertTrue(query["_rticket"]!!.toLong() > 0)
+                assertEquals(null, request.getRequestProperty("X-Medusa"))
+                assertTrue(request.getRequestProperty("X-Argus").length > 200)
             }
         } finally { NewApiClient.openConnection = previous }
     }
@@ -176,15 +182,15 @@ class NativeApiClientTest {
         }
     }
 
-    @Test fun missingProfileNeverFallsBackToLocalRandomIdentity() {
+    @Test fun missingDeviceStoreNeverFallsBackToBundledOrRandomIdentity() {
         val previous = NewApiClient.openConnection
-        NewApiClient.configuredProfile = null
+        NewApiClient.registeredDevices = null
         NewApiClient.openConnection = { throw AssertionError("配置缺失时不应发出网络请求") }
         try {
             val error = org.junit.Assert.assertThrows(NewApiClient.ApiException::class.java) {
                 NewApiClient.search("测试", device, install)
             }
-            assertEquals("新版 API 内置 profile 尚未加载", error.message)
+            assertEquals("设备身份尚未初始化", error.message)
         } finally { NewApiClient.openConnection = previous }
     }
 
@@ -200,8 +206,8 @@ class NativeApiClientTest {
         val seen = mutableListOf<FakeConnection>()
         val previous = NewApiClient.openConnection
         NewApiClient.openConnection = { url ->
-            val payload = if (url.path.contains("multi_video_detail")) {
-                """{"code":0,"BaseResp":{"StatusCode":0},"data":{"12345":{"video_data":{"series_title":"测试剧","series_cover":"https://img.invalid/cover.jpg","episode_cnt":2,"episode_right_text":"全2集","series_status":1,"series_sub_title_list":["全2集","红果热度值1250万"],"hot_score":12500000,"followed_cnt":423456,"digg_cnt":23456,"video_tag_info":{"text":"爆剧"},"category_schema":[{"name":"玄幻"}],"secondary_infos":[{"content":"评分9.5"}],"video_list":[{"vid":"synthetic-vid","vid_index":1},{"vid":"second-vid","vid_index":2,"disable_play":true}]}}}}"""
+            val payload = if (url.path.contains("/video_detail/")) {
+                """{"code":0,"BaseResp":{"StatusCode":0},"data":{"video_data":{"series_id":"12345","series_title":"测试剧","series_cover":"https://img.invalid/cover.jpg","episode_cnt":2,"episode_right_text":"全2集","series_status":1,"series_sub_title_list":["全2集","红果热度值1250万"],"hot_score":12500000,"followed_cnt":423456,"digg_cnt":23456,"video_tag_info":{"text":"爆剧"},"category_schema":[{"name":"玄幻"}],"secondary_infos":[{"content":"评分9.5"}],"video_list":[{"vid":"synthetic-vid","vid_index":1},{"vid":"second-vid","vid_index":2,"disable_play":true}]}}}"""
             } else {
                 val model = JSONObject().put("status", 10).put("video_duration", 120.0)
                     .put("video_list", JSONArray().put(JSONObject()
@@ -232,7 +238,8 @@ class NativeApiClientTest {
             assertEquals(1080, playback.quality)
             assertEquals("synthetic-spade", playback.spadeA)
             val detailBody = JSONObject(String(seen[0].body.toByteArray(), Charsets.UTF_8))
-            assertTrue(detailBody.optJSONObject("biz_param")?.opt("video_platform") is Int)
+            assertEquals("12345", detailBody.getString("series_id"))
+            assertEquals(setOf("series_id"), detailBody.keys().asSequence().toSet())
             val playbackBody = JSONObject(String(seen[2].body.toByteArray(), Charsets.UTF_8))
             assertEquals("synthetic-vid", playbackBody.optString("video_id"))
             assertTrue(playbackBody.optJSONObject("biz_param")?.opt("need_all_video_definition") is Boolean)
@@ -287,9 +294,9 @@ class NativeApiClientTest {
         val previous = NewApiClient.openConnection
         NewApiClient.openConnection = { url ->
             requests += url
-            val payload = when (requests.size) {
-                1 -> primary
-                2 -> JSONObject().put("code", 0).put("data", JSONObject().put("synthetic-vid",
+            val payload = when (url.path) {
+                "/novel/player/video_model/v1/" -> primary
+                "/novel/player/multi_video_model/v1/" -> JSONObject().put("code", 0).put("data", JSONObject().put("synthetic-vid",
                     JSONObject().put("video_model", JSONObject().put("status", 10)
                         .put("fallback_api", "https://vas-lf-x.snssdk.com/video/fplay/synthetic")))).toString()
                 else -> JSONObject().put("code", 0).put("video_info", JSONObject().put("data",
@@ -302,11 +309,10 @@ class NativeApiClientTest {
         try {
             val playback = NewApiClient.playback("12345", "synthetic-vid", deviceId = device, installId = install)
             assertEquals("https://cdn.invalid/fallback.mp4", playback.url)
-            assertEquals(listOf("/novel/player/video_model/v1/", "/novel/player/multi_video_model/v1/",
+            assertEquals((if (primary.isEmpty()) listOf("/novel/player/video_model/v1/") else emptyList()) + listOf("/novel/player/video_model/v1/", "/novel/player/multi_video_model/v1/",
                 "/video/fplay/synthetic"), requests.map { it.path })
-            assertEquals("api5-normal-sinfonlinea.fqnovel.com", requests[0].host)
-            assertEquals("api5-normal-sinfonlineb.fqnovel.com", requests[1].host)
-            assertEquals("vas-lf-x.snssdk.com", requests[2].host)
+            assertTrue(requests.dropLast(1).all { it.host == "api5-normal-sinfonlineb.fqnovel.com" })
+            assertEquals("vas-lf-x.snssdk.com", requests.last().host)
         } finally {
             NewApiClient.openConnection = previous
         }
@@ -361,6 +367,50 @@ class NativeApiClientTest {
             }
             assertEquals(NewApiClient.ApiException.Kind.MEDIA, error.kind)
             assertEquals(1, count)
+        } finally { NewApiClient.openConnection = previous }
+    }
+
+    @Test fun emptyResponseRotatesOnceAndRegeneratesBodyBoundSignatures() {
+        val previous = NewApiClient.openConnection
+        var registrations = 0
+        NewApiClient.registeredDevices = GuoAppDevices({ GuoAppIdentity(device, install) }, {}, {
+            registrations++
+            GuoAppIdentity("3456789012345678", "4567890123456789")
+        })
+        val seen = mutableListOf<FakeConnection>()
+        NewApiClient.openConnection = { url -> FakeConnection(url,
+            if (seen.isEmpty()) "" else """{"code":0,"data":{"video_data":{"series_id":"12345","episode_cnt":1,"video_list":[{"vid":"first","vid_index":1}]}}}""")
+            .also { seen += it } }
+        try {
+            assertEquals(1, NewApiClient.detail("12345", "ignored", "ignored").list.size)
+            assertEquals(1, registrations)
+            assertEquals(device, query(seen[0].url)["device_id"])
+            assertEquals("3456789012345678", query(seen[1].url)["device_id"])
+            for (request in seen) assertEquals(digest("MD5", request.body.toByteArray()).hex().uppercase(), request.getRequestProperty("X-SS-STUB"))
+            NewApiClient.openConnection = { url -> FakeConnection(url, "") }
+            assertThrows(NewApiClient.ApiException::class.java) { NewApiClient.detail("12345", "", "") }
+            assertEquals(2, registrations)
+        } finally { NewApiClient.openConnection = previous }
+    }
+
+    @Test fun sparseResponseKeepsRealEpisodeNumbersAndRejectsForeignOrDuplicateRows() {
+        val previous = NewApiClient.openConnection
+        var rows = """[{"vid":"first","vid_index":1},{"vid":"third","vid_index":3}]"""
+        NewApiClient.openConnection = { url -> FakeConnection(url,
+            """{"code":0,"data":{"video_data":{"series_id":"12345","episode_cnt":3,"video_list":$rows}}}""") }
+        try {
+            val detail = NewApiClient.detail("12345", "", "")
+            assertEquals(3, detail.episodes)
+            assertEquals(listOf(1, 3), detail.list.map { it.index })
+            assertEquals("third", NewApiClient.episodeVideoId(detail.list, 3))
+            assertThrows(NewApiClient.ApiException::class.java) { NewApiClient.episodeVideoId(detail.list, 2) }
+            for (invalid in listOf(
+                """[{"vid":"first","vid_index":1},{"vid":"second","vid_index":1}]""",
+                """[{"vid":"first","vid_index":1,"series_id":"99999"}]""",
+                """[{"vid":"first"}]""")) {
+                rows = invalid
+                assertThrows(NewApiClient.ApiException::class.java) { NewApiClient.detail("12345", "", "") }
+            }
         } finally { NewApiClient.openConnection = previous }
     }
 

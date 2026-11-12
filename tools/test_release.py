@@ -41,20 +41,21 @@ class ReleaseValidationTest(unittest.TestCase):
     def test_native_manifest_matches_current_source_set(self):
         release.check_native(release.ROOT)
 
-    def test_apk_rejects_wrong_certificate_stale_revision_and_profile(self):
+    def test_apk_rejects_wrong_certificate_stale_revision_and_bundled_identity(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             for relative, data in [("app/build.gradle.kts", b'versionName = "1.2.3"\nversionCode = 4'),
-                                   (release.PROFILE, b"profile"), (release.LIBRARY, b"native")]:
+                                   (release.LIBRARY, b"native")]:
                 path = root / relative
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_bytes(data)
             apk = root / "test.apk"
             commit = "a" * 40
-            def write(revision=commit, profile=b"profile"):
+            def write(revision=commit, profile=None):
                 with zipfile.ZipFile(apk, "w") as archive:
                     archive.writestr("lib/arm64-v8a/libhongguo_bvc2.so", b"native")
-                    archive.writestr("assets/native-api-profile.json", profile)
+                    if profile is not None:
+                        archive.writestr("assets/native-api-profile.json", profile)
                     archive.writestr("META-INF/version-control-info.textproto", f'revision: "{revision}"')
             def responses(cert=release.CERT):
                 return [f"Signer #1 certificate SHA-256 digest: {cert}".encode(),
@@ -62,8 +63,8 @@ class ReleaseValidationTest(unittest.TestCase):
             write()
             with patch.object(release, "sdk_tool", return_value="fixture"), patch.object(release, "run", side_effect=responses()):
                 release.check_apk(apk, root, commit)
-            for cert, revision, profile, message in [("b" * 64, commit, b"profile", "正式签名"),
-                     (release.CERT, "b" * 40, b"profile", "已过期"), (release.CERT, commit, b"other", "不匹配")]:
+            for cert, revision, profile, message in [("b" * 64, commit, None, "正式签名"),
+                     (release.CERT, "b" * 40, None, "已过期"), (release.CERT, commit, b"old identity", "共享设备身份")]:
                 write(revision, profile)
                 with patch.object(release, "sdk_tool", return_value="fixture"), patch.object(release, "run", side_effect=responses(cert)):
                     with self.assertRaisesRegex(ValueError, message):

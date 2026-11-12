@@ -113,6 +113,7 @@ class PlayerActivity : AppCompatActivity() {
         NewApiClient.detail(dramaId.substringAfter(':'), "", "", task)
     }
     private val cacheRecoveryAttempts = HashSet<Int>()
+    private val decoderRecoveryAttempts = HashSet<Int>()
     private var playingIdentity: VideoCache.Identity? = null
     private val relatedCancellation = TaskCancellation()
     private var foreground = false
@@ -264,9 +265,14 @@ class PlayerActivity : AppCompatActivity() {
             }
 
             override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
-                if (reason == Player.DISCONTINUITY_REASON_SEEK && mediaLease != null) {
-                    backgroundMediaAllowed = false
-                    mediaLease?.allow(false)
+                if (reason == Player.DISCONTINUITY_REASON_SEEK) {
+                    android.util.Log.i("PlaybackTrace", "event=seek episode=$selectedEpisode fromMs=${oldPosition.positionMs} toMs=${newPosition.positionMs}")
+                    if (mediaLease != null) {
+                        backgroundMediaAllowed = false
+                        mediaLease?.allow(false)
+                    }
+                    // long: 拖动后立即更新状态行，不能等下一个进度轮询才显示目标位置。
+                    if (::statusView.isInitialized) renderStatus()
                 }
             }
 
@@ -487,6 +493,17 @@ class PlayerActivity : AppCompatActivity() {
     }
 
     internal fun handlePlaybackError(error: PlaybackException) {
+        // long: 真机硬解运行中可能短暂失败；同一集每次进入播放页只自动重建一次，保留缓存与暂停意图。
+        if (foreground && !isFinishing && !isDestroyed && error.errorCode == PlaybackException.ERROR_CODE_DECODING_FAILED &&
+            decoderRecoveryAttempts.add(selectedEpisode)) {
+            val position = if (pendingSeekMs > 0) pendingSeekMs else player.currentPosition.coerceAtLeast(0)
+            val resume = player.playWhenReady && resumeWhenForeground
+            android.util.Log.w("PlaybackRecovery", "event=decoder_retry episode=$selectedEpisode code=${error.errorCode} positionMs=$position")
+            play(selectedEpisode, position)
+            resumeWhenForeground = resume
+            player.playWhenReady = resume
+            return
+        }
         val cached = playingFile
         val identity = playingIdentity
         if (cached != null && identity != null && CachedPlaybackRecovery.shouldInvalidate(error) &&
@@ -1242,19 +1259,18 @@ class PlayerActivity : AppCompatActivity() {
     }
 
     /**
-     * 第一行 = 集数 · 清晰度 · 大小 · 阶段或进度。
+     * long: 第一行 = 当前集数 · 清晰度 · 大小 · 缓存状态 · 播放进度，进度固定放在末尾。
      * 未起播时展示阶段（解析中… / 本地缓存读取中… / 解密下载中 42%），
      * 起播后展示播放进度，这样"有没有缓存、卡在哪一步"一眼可见。
      */
     private fun firstLine(): String {
-        failureMessage?.let { return "第${selectedEpisode}集 · $it" }
-        val text = StringBuilder("第${selectedEpisode}集")
+        failureMessage?.let { return "当前第${selectedEpisode}集 · $it" }
+        val text = StringBuilder("当前第${selectedEpisode}集")
         if (mediaQuality > 0) text.append(" · ${mediaQuality}p")
         if (playingBytes > 0L) text.append(" · ${VideoCache.formatSize(playingBytes)}")
         if (stageReady) {
             val position = if (::player.isInitialized) player.currentPosition / 1000 else 0
             val duration = if (::player.isInitialized && player.duration > 0) player.duration / 1000 else 0
-            text.append(" · ${position}s / ${duration}s")
             val cache = currentCache
             val progress = cache?.progress()
             when {
@@ -1263,6 +1279,7 @@ class PlayerActivity : AppCompatActivity() {
                 cache?.state == "finalizing" -> text.append(" · 缓存整理中")
                 progress != null && progress[1] > 0 -> text.append(" · 缓存${(progress[0] * 100 / progress[1]).coerceAtMost(99)}%")
             }
+            text.append(" · ${position}s / ${duration}s")
         } else {
             if (stageNote.isNotEmpty()) text.append(" · ").append(stageNote)
             if (stagePercent >= 0) {

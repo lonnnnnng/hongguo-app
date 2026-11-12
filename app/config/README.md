@@ -1,12 +1,13 @@
-# 新版 API 内置身份
+# 历史 API 测试身份
 
-`native-api-profile.json` 是用户确认共享给应用安装者的完整测试 profile，来自
+自 2026-11-12 的 guoapp 方案迁移起，Gradle 不再打包这里的配置，运行时使用本机注册并保存的身份。
+当前请求环境在 `GuoAppProfile.kt`，不再支持 `-PhongguoApiProfile` 覆盖正式业务请求。
+
+`native-api-profile.json` 是此前用户确认共享给应用安装者的完整测试 profile，来自
 私有 `hongguo-docs/client/profile.json`。它包含 schema=1、32 个字符串设备参数
 及 user_agent；不包含历史签名、Cookie、Authorization、媒体地址或内容密钥。
 
-所有构建默认校验并打包这份配置，运行时不混入本机随机 ID。需要替换时整体更新
-该文件，或显式传 `-PhongguoApiProfile=/绝对路径/profile.json`。配置不得删字段、
-拼接另一套 UA 或携带历史 ts/_rticket；时间戳和签名由应用实时生成。
+该文件保留供旧签名实验和历史验收对照，不再作为当前客户端有效性的依据。历史 ts/_rticket
+与签名不能用于重放。后续研究仍须区分精确输入与单项参数猜测。
 
-仓库保持私有。所有 APK 安装者都可以提取该身份；多设备共用与持续有效性依赖上游，
-不保证永久可用。验收记录见 `docs/new-api-migration.md`；v0.1.38 发布到私有仓库 Release。
+仓库保持私有。当前方案见 [guoapp 迁移记录](../../docs/guoapp-migration.md)；旧版本行为见 [历史迁移记录](../../docs/new-api-migration.md)。

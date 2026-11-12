@@ -1,6 +1,8 @@
 # 对应源码构建与安装
 
-本源码包对应 hongguo-app v0.1.43 / versionCode 29 和同名 Release APK。包含本项目的 JNI/Java/Kotlin 层、固定版本完整 librempeg 源码、Mbed TLS 3.6.7 官方源码归档及全部项目补丁。源仓库继续保持私有。
+v0.1.44 接入 guoapp 的完整签名与本机设备注册方案，保留原生媒体播放管线；变更见 [v0.1.44 发布记录](docs/release-v0.1.44.md)，开发验收见 [guoapp 迁移记录](docs/guoapp-migration.md)。
+
+本源码包对应 hongguo-app v0.1.44 / versionCode 30 和同名 Release APK。包含本项目的 JNI/Java/Kotlin 层、固定版本完整 librempeg 源码、Mbed TLS 3.6.7 官方源码归档及全部项目补丁。源仓库继续保持私有。
 
 v0.1.43 修复播放、缓存、选集及榜单分页的六项可靠性问题，增加榜单并发与缓存预算、清晰度回退、正式签名门禁及本地发布校验工具。此版本验收范围见 [发布记录](docs/release-v0.1.43.md)。
 
@@ -26,7 +28,8 @@ python3 tools/native/build_bvc2.py --source vendor/librempeg --ndk "$ANDROID_HOM
 ./gradlew :app:lintRelease :app:assembleRelease
 ```
 
-Gradle 从 `app/config/native-api-profile.json` 校验并打包相同 profile。脚本检查 librempeg revision、源码工作树、NDK 版本、AGPL 开关、动态符号和库依赖；构建完成后更新 `libs/bvc2/build-manifest.json`。正常安装 APK 不需要 NDK。
+请求环境随 `GuoAppProfile.kt` 维护，设备身份首次联网注册并保存在本机，Gradle 不再打包旧共享 profile。
+原生构建脚本检查 librempeg revision、源码工作树、NDK 版本、AGPL 开关、动态符号和库依赖；构建完成后更新 `libs/bvc2/build-manifest.json`。正常安装 APK 不需要 NDK。
 
 ## 签名和安装
 

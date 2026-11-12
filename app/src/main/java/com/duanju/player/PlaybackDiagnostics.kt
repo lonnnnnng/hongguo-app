@@ -164,7 +164,13 @@ internal class PlaybackDiagnostics(
     }
 
     override fun onVideoCodecError(eventTime: AnalyticsListener.EventTime, videoCodecError: Exception) {
-        record("video_codec_error", eventTime, error = videoCodecError)
+        // long: 记录平台诊断码和可恢复标记，避免仅凭一次硬解异常就把问题归因于媒体或设备能力。
+        val codec = generateSequence<Throwable>(videoCodecError) { it.cause }.take(8)
+            .filterIsInstance<android.media.MediaCodec.CodecException>().firstOrNull()
+        val details = codec?.let {
+            "diagnostic=${it.diagnosticInfo} recoverable=${it.isRecoverable} transient=${it.isTransient}"
+        }.orEmpty()
+        record("video_codec_error", eventTime, details, videoCodecError)
     }
 
     override fun onAudioCodecError(eventTime: AnalyticsListener.EventTime, audioCodecError: Exception) {
