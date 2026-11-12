@@ -27,8 +27,35 @@ object SeriesAggregator {
         val episodes: Int,
         val type: String,
         val playable: Boolean,
-        val cover: String? = null
+        val cover: String? = null,
+        val inSeriesOrder: Boolean = true,
+        /** long: 上线日期 yyyy-MM-dd；接口未给出时为 null，界面不猜测。 */
+        val onlineDate: String? = null,
+        /** long: 接口 season_index；系列接口常不含当前季，靠它确定真正的下一季。 */
+        val seasonIndex: Int? = null
     )
+
+    /**
+     * long: 优先按 season_index 找比当前季大的最小一季；系列接口可能不返回当前季，
+     * 此时不能按列表位置硬接（会误判成最后一季），也不能越过中间季跳到后面。
+     */
+    fun nextSeason(seasons: List<Season>, currentId: String): Season? {
+        // long: 接口只要给过 season_index 就以它为准，避免标题季号与接口顺序混用。
+        val indexed = seasons.any { it.seasonIndex != null }
+        fun orderOf(season: Season): Int? =
+            if (indexed) season.seasonIndex?.takeIf { it > 0 } else season.season.takeIf { it > 1 }
+        val position = seasons.indexOfFirst { it.id == currentId }
+        val current = seasons.getOrNull(position) ?: return null
+        val currentOrder = orderOf(current)
+        if (currentOrder != null) {
+            return seasons.filter { it.id != currentId }
+                .mapNotNull { season -> orderOf(season)?.takeIf { it > currentOrder }?.let { season to it } }
+                .minByOrNull { it.second }?.first
+        }
+        // long: 没有可比季号时只接受接口同列表里当前季之后的一项，跨列表不猜顺序。
+        if (!current.inSeriesOrder) return null
+        return seasons.getOrNull(position + 1)?.takeIf { it.inSeriesOrder }
+    }
 
     /** 剥离「第X季」后缀；没有后缀时返回原标题（基础季）。 */
     fun baseTitle(title: String): String =

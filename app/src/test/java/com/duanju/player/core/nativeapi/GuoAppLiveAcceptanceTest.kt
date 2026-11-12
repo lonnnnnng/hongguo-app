@@ -41,7 +41,7 @@ class GuoAppLiveAcceptanceTest {
             val detail = NewApiClient.detail(drama.id, "", "")
             assertEquals(drama.id, detail.id)
             assertTrue(detail.list.isNotEmpty())
-            report.put("detailChapters", detail.list.size)
+            report.put("detailChapters", detail.list.size).put("detailDate", detail.onlineDate.orEmpty())
             val episode = detail.list.first { !it.disabled }
             val media = NewApiClient.playback(drama.id, episode.vid, deviceId = "", installId = "")
             assertTrue(media.quality > 0 && media.url.startsWith("https://"))
@@ -71,7 +71,13 @@ class GuoAppLiveAcceptanceTest {
             report.put("rankingRows", ranking.items.size)
             val seasons = NewApiClient.seasons(drama.id, "", "", detail)
             assertTrue(seasons.any { it.id == drama.id })
-            report.put("relatedSeasons", seasons.size).put("ok", true)
+            // long: 只记录上线日期是否可用，用于确认系列卡片能展示发布时间。
+            val dates = JSONArray()
+            seasons.forEach { season ->
+                dates.put(JSONObject().put("season", season.season).put("playable", season.playable)
+                    .put("hasDate", season.onlineDate != null).put("label", OnlineDates.label(season.onlineDate).orEmpty()))
+            }
+            report.put("relatedSeasons", seasons.size).put("seasonDates", dates).put("ok", true)
         } finally {
             File(folder, "acceptance-${System.currentTimeMillis()}.json").writeText(report.toString(2))
             NewApiClient.registeredDevices = previousDevices

@@ -180,7 +180,9 @@ object NewApiClient {
             score = DramaMetadata.detailScore(video),
             stats = DramaMetadata.detailStats(video),
             label = DramaMetadata.text(video.optJSONObject("video_tag_info"), "text"),
-            roles = DramaMetadata.text(video, "role")
+            roles = DramaMetadata.text(video, "role"),
+            onlineDate = OnlineDates.parse(video),
+            seasonIndex = video.optInt("season_index", 0).takeIf { it > 0 }
         )
     }
 
@@ -209,10 +211,31 @@ object NewApiClient {
             if (hits.none { it.id == detail.id }) hits.add(0, SeriesAggregator.Season(
                 detail.id, detail.title, SeriesAggregator.baseTitle(detail.title),
                 SeriesAggregator.seasonNumber(detail.title), detail.episodes, "",
-                detail.list.any { !it.disabled }, detail.cover))
+                detail.list.any { !it.disabled }, detail.cover, inSeriesOrder = false,
+                onlineDate = detail.onlineDate, seasonIndex = detail.seasonIndex))
         }
         // long: plan 已明确关联关系，标题不同也属于系列；保留服务端顺序和禁播状态。
         return hits.distinctBy { it.id }
+    }
+
+    /**
+     * long: 系列接口不带上线时间，按原项目做法从网页详情逐季读取 first_visible_time；
+     * 单个失败不影响其它季，逐季回调便于界面即时刷新。
+     */
+    fun seasonOnlineDates(ids: List<String>, cancellation: TaskCancellation? = null,
+        onDate: (String, String) -> Unit) {
+        for (id in ids.distinct()) {
+            if (cancellation?.isCancelled == true) return
+            val date = runCatching { HongguoWeb.releaseDate(id) }.getOrNull() ?: continue
+            if (cancellation?.isCancelled == true) return
+            onDate(id, date)
+            try {
+                Thread.sleep(120)
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+                return
+            }
+        }
     }
 
     fun playback(seriesId: String, videoId: String, quality: String = "1080p",
@@ -529,9 +552,13 @@ object NewApiClient {
                             if (!id.matches(Regex("[0-9]{1,24}"))) continue
                             val title = row.optString("title", id)
                             val count = row.optInt("episode_cnt", 0)
+                            // long: 未上线季可能只有“预告/预约”标签而没有可播放分集，播放状态以分集数为准。
+                            val playable = count > 0 && !flag(row.opt("disable_play"))
                             out += SeriesAggregator.Season(id, title, SeriesAggregator.baseTitle(title),
-                                SeriesAggregator.seasonNumber(title), count, "", count > 0 && !flag(row.opt("disable_play")),
-                                row.optString("cover").ifBlank { null })
+                                SeriesAggregator.seasonNumber(title), count, "", playable,
+                                row.optString("cover").ifBlank { null },
+                                onlineDate = OnlineDates.parse(row),
+                                seasonIndex = row.optInt("season_index", 0).takeIf { it > 0 })
                         }
                     }
                     for (key in node.keys()) visit(node.opt(key), depth + 1)

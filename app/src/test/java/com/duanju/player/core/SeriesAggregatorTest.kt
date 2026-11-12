@@ -1,6 +1,7 @@
 package com.duanju.player.core
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class SeriesAggregatorTest {
@@ -24,4 +25,26 @@ class SeriesAggregatorTest {
         assertEquals(15, SeriesAggregator.seasonNumber("聚宝仙盆第15季"))
     }
 
+    private fun season(id: String, index: Int? = null, order: Boolean = true, playable: Boolean = true) =
+        SeriesAggregator.Season(id, "第${index ?: id}季", "剧", index ?: 1, 100, "", playable, null, order, null, index)
+
+    @Test
+    fun nextSeasonUsesSmallestGreaterIndexWhenCurrentSeasonIsMissingFromResponse() {
+        val seasons = listOf(season("2", 2), season("3", 3), season("4", 4))
+        // 当前季完全不在接口结果里时无法判断季号，宁可停在末尾也不乱跳。
+        assertNull(SeriesAggregator.nextSeason(seasons, "1"))
+        val withCurrent = listOf(season("1", 1, order = false)) + seasons
+        assertEquals("2", SeriesAggregator.nextSeason(withCurrent, "1")?.id)
+        assertEquals("3", SeriesAggregator.nextSeason(withCurrent, "2")?.id)
+        assertNull(SeriesAggregator.nextSeason(withCurrent, "4"))
+    }
+
+    @Test
+    fun nextSeasonFallsBackToServerOrderWithoutSeasonIndexes() {
+        val seasons = listOf(season("a", null), season("b", null), season("c", null))
+            .map { it.copy(season = 1) }
+        assertEquals("b", SeriesAggregator.nextSeason(seasons, "a")?.id)
+        assertEquals("c", SeriesAggregator.nextSeason(seasons, "b")?.id)
+        assertNull(SeriesAggregator.nextSeason(seasons, "c"))
+    }
 }

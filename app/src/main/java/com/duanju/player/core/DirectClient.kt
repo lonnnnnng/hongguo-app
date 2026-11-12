@@ -61,7 +61,11 @@ object DirectClient {
         val score: String = "",
         val stats: List<String> = emptyList(),
         val label: String = "",
-        val roles: String = ""
+        val roles: String = "",
+        /** long: 详情返回的上线日期 yyyy-MM-dd；接口未给出时为 null。 */
+        val onlineDate: String? = null,
+        /** long: 详情返回的 season_index，用于跨季接续排序。 */
+        val seasonIndex: Int? = null
     )
 
     private val random = SecureRandom()

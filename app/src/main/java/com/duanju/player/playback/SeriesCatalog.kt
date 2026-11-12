@@ -3,16 +3,19 @@ package com.duanju.player.playback
 import com.duanju.player.core.DirectClient
 import com.duanju.player.core.TaskCancellation
 import java.io.Closeable
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.Executors
 import java.util.concurrent.Future
 
 /** long: 当前剧的详情只请求一次；缓存起播不等待刷新，在线切集共用结果，失败后允许重试。 */
 class SeriesCatalog(private val load: (TaskCancellation) -> DirectClient.SeriesDetail,
-    private val onLoaded: (DirectClient.SeriesDetail) -> Unit) : Closeable {
+    private val onLoaded: (DirectClient.SeriesDetail) -> Unit,
+    initial: DirectClient.SeriesDetail? = null) : Closeable {
     private val executor = Executors.newSingleThreadExecutor()
     private val cancellation = TaskCancellation()
-    private var future: Future<DirectClient.SeriesDetail>? = null
+    // long: 换季已经取得的新目录直接复用，不能为首集取流再重复请求同一详情。
+    private var future: Future<DirectClient.SeriesDetail>? = initial?.let { CompletableFuture.completedFuture(it) }
     @Volatile private var failed = false
 
     @Synchronized fun refresh(): Future<DirectClient.SeriesDetail> {

@@ -17,6 +17,11 @@ Range 解密和 Media3 DataSource 代码基于 `hongguo-docs` 中声明的 GPL-3
 与 `provider_hongguo_native_media.go`。上游以 GPLv3 发布，改编文件使用 GPL-3.0-only；
 保留上述来源与对应许可文本。来源：<https://github.com/Xanerix/guoapp>。
 
+系列多季的展示、跨季接续和上线时间字段适配参考同一上游仓库提交
+`0f587ed7ca57f0f8c5d7f75485cac5842c180aa5`（`SeasonProvider`/`seasons`、详情页系列条与
+播放会话接续）及公开站源 `provider_detail_metadata.go`、`provider_sort_metadata.go`
+中的 `seriesDetail.first_visible_time` 读取方式，同样按 GPL-3.0-only 改编。
+
 本次改编将 Go 请求/签名逻辑接入 Kotlin，继续使用本工程的 Media3/librempeg 播放管线，
 不依赖外部签名服务。设备身份首次联网注册并保存在本机，不再打包
 `app/config/native-api-profile.json`；该文件仅保留历史研究用途。

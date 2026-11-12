@@ -4,6 +4,8 @@ import android.content.Intent
 import android.os.Looper
 import android.view.View
 import android.widget.LinearLayout
+import android.widget.Switch
+import android.widget.TextView
 import androidx.media3.common.PlaybackException
 import androidx.recyclerview.widget.RecyclerView
 import com.duanju.player.core.DirectClient
@@ -28,15 +30,19 @@ import java.util.concurrent.TimeUnit
 @Config(sdk = [28])
 @LooperMode(LooperMode.Mode.PAUSED)
 class PlaybackRecoveryRegressionTest {
-    private fun detail(count: Int) = DirectClient.SeriesDetail("1", "fixture", null, count, 0, 0, "", emptyList(), "",
+    private fun detail(count: Int, id: String = "1") = DirectClient.SeriesDetail(id, "fixture", null, count, 0, 0, "", emptyList(), "",
         (1..count).map { DirectClient.SeriesEpisode(it, "v$it", 30, false) })
     private fun player(count: Int = 20) = Robolectric.buildActivity(PlayerActivity::class.java,
         Intent(RuntimeEnvironment.getApplication(), PlayerActivity::class.java)
             .putExtra("dramaId", "1").putExtra("episodes", count)).apply {
         get().mediaBackgroundGate = MediaBackgroundGate {}
-        get().loadSeries = { throw IOException("offline fixture") }
+        get().loadSeries = { _, _ -> throw IOException("offline fixture") }
+        get().loadSeasons = { _, _, _ -> emptyList() }
+        get().loadSeasonDates = { _, _, _ -> }
         get().prepareEpisode = { _, _, _, _ -> }
     }
+    private fun season(id: String, count: Int, playable: Boolean = true) =
+        com.duanju.player.core.SeriesAggregator.Season(id, "剧$id", "剧", id.toIntOrNull() ?: 1, count, "", playable, null)
     private fun field(activity: PlayerActivity, name: String, value: Any?) {
         PlayerActivity::class.java.getDeclaredField(name).apply { isAccessible = true }.set(activity, value)
     }
@@ -44,6 +50,29 @@ class PlaybackRecoveryRegressionTest {
         (owner.javaClass.getDeclaredField("executor").apply { isAccessible = true }.get(owner) as ExecutorService)
             .submit {}.get(4, TimeUnit.SECONDS)
         shadowOf(Looper.getMainLooper()).idle()
+    }
+    private fun markPlaying(activity: PlayerActivity) {
+        val playback = PlayerActivity::class.java.getDeclaredField("playback").apply { isAccessible = true }
+            .get(activity) as PlaybackState
+        val generation = PlaybackState::class.java.getDeclaredField("generation").apply { isAccessible = true }
+            .getLong(playback)
+        assertTrue(playback.ready(playback.selectedEpisode, generation))
+    }
+    private fun awaitRelated(activity: PlayerActivity) {
+        (PlayerActivity::class.java.getDeclaredField("relatedThread").apply { isAccessible = true }.get(activity) as Thread?)
+            ?.join(4000)
+        shadowOf(Looper.getMainLooper()).idle()
+    }
+    private fun awaitSeason(activity: PlayerActivity) {
+        val pool = PlayerActivity::class.java.getDeclaredField("seasonExecutor").apply { isAccessible = true }
+            .get(activity) as ExecutorService
+        pool.submit {}.get(4, TimeUnit.SECONDS)
+        shadowOf(Looper.getMainLooper()).idle()
+    }
+    private fun playEpisode(activity: PlayerActivity, episode: Int) {
+        PlayerActivity::class.java.getDeclaredMethod("play", Int::class.javaPrimitiveType, Long::class.javaPrimitiveType)
+            .apply { isAccessible = true }.invoke(activity, episode, 0L)
+        finish(activity)
     }
     @Test fun preparationFailureRestoresGateAndCachedPlayerStillControlsBackgroundPolicy() {
         val values = mutableListOf<Boolean>()
@@ -132,7 +161,7 @@ class PlaybackRecoveryRegressionTest {
         val release = CountDownLatch(1)
         val host = player()
         val requested = java.util.concurrent.CopyOnWriteArrayList<Int>()
-        host.get().loadSeries = { release.await(); detail(40) }
+        host.get().loadSeries = { _, _ -> release.await(); detail(40) }
         host.get().prepareEpisode = { episode, _, _, _ -> requested += episode }
         try {
             host.setup(); finish(host.get()); assertEquals(listOf(1), requested)
@@ -147,7 +176,7 @@ class PlaybackRecoveryRegressionTest {
         val host = Robolectric.buildActivity(PlayerActivity::class.java,
             Intent(RuntimeEnvironment.getApplication(), PlayerActivity::class.java).putExtra("dramaId", "1").putExtra("episodes", 2))
         host.get().mediaBackgroundGate = MediaBackgroundGate {}
-        host.get().loadSeries = { throw IOException("offline") }
+        host.get().loadSeries = { _, _ -> throw IOException("offline") }
         val file = File(VideoCache.dir(host.get()), "1_1.mp4")
         file.writeBytes(javaClass.getResourceAsStream("/media/hevc-cache-fixture.mp4")!!.use { it.readBytes() })
         try {
@@ -161,6 +190,8 @@ class PlaybackRecoveryRegressionTest {
         val host = Robolectric.buildActivity(DetailActivity::class.java,
             Intent(RuntimeEnvironment.getApplication(), DetailActivity::class.java).putExtra("dramaId", "1"))
         host.get().loadDetail = { detail(32).copy(episodes = 31, list = detail(32).list.filter { it.index != 2 }) }
+        host.get().loadSeasons = { _ -> emptyList() }
+        host.get().loadSeasonDates = { _, _, _ -> }
         try {
             host.setup(); finish(host.get())
             val groups = host.get().findViewById<LinearLayout>(R.id.detail_groups)
@@ -173,5 +204,72 @@ class PlaybackRecoveryRegressionTest {
             val intent = shadowOf(host.get()).nextStartedActivity
             assertEquals(32, intent.getIntExtra("startEpisode", -1)); assertEquals(32, intent.getIntExtra("episodes", -1))
         } finally { host.pause().stop().destroy() }
+    }
+
+    @Test fun lastEpisodeContinuesIntoNextSeasonFirstEpisode() {
+        val host = player(2)
+        host.get().loadSeasons = { _, _, _ -> listOf(season("1", 2), season("2", 3)) }
+        host.get().loadSeries = { id, _ -> if (id == "2") detail(3, "2") else detail(2) }
+        val prepared = java.util.concurrent.CopyOnWriteArrayList<Int>()
+        host.get().prepareEpisode = { episode, _, _, _ -> prepared += episode }
+        try {
+            host.setup(); finish(host.get()); awaitRelated(host.get())
+            playEpisode(host.get(), 2)
+            markPlaying(host.get())
+            host.get().onEpisodeEnded()
+            awaitSeason(host.get()); finish(host.get())
+            val drama = PlayerActivity::class.java.getDeclaredField("dramaId").apply { isAccessible = true }.get(host.get())
+            assertEquals("2", drama)
+            assertEquals(3, PlayerActivity::class.java.getDeclaredField("episodes").apply { isAccessible = true }.get(host.get()))
+            assertEquals(listOf(1, 2, 1), prepared)
+        } finally { host.pause().stop().destroy() }
+    }
+
+    @Test fun disabledAutoNextStopsAtSeasonEndWithoutSwitching() {
+        val host = player(2)
+        host.get().loadSeasons = { _, _, _ -> listOf(season("1", 2), season("2", 3)) }
+        host.get().loadSeries = { _, _ -> detail(2) }
+        try {
+            host.setup(); finish(host.get()); awaitRelated(host.get())
+            host.get().findViewById<Switch>(R.id.auto_next).isChecked = false
+            playEpisode(host.get(), 2)
+            markPlaying(host.get())
+            host.get().onEpisodeEnded()
+            awaitSeason(host.get())
+            assertEquals("1", PlayerActivity::class.java.getDeclaredField("dramaId").apply { isAccessible = true }.get(host.get()))
+            assertTrue(host.get().findViewById<TextView>(R.id.status).text.toString().contains("已暂停自动连播"))
+        } finally { host.pause().stop().destroy() }
+    }
+
+    @Test fun failedNextSeasonLoadKeepsCurrentSeasonAndReportsFailure() {
+        val host = player(2)
+        host.get().loadSeasons = { _, _, _ -> listOf(season("1", 2), season("2", 3)) }
+        host.get().loadSeries = { id, _ -> if (id == "2") throw IOException("synthetic failure") else detail(2) }
+        try {
+            host.setup(); finish(host.get()); awaitRelated(host.get())
+            playEpisode(host.get(), 2)
+            markPlaying(host.get())
+            host.get().onEpisodeEnded()
+            awaitSeason(host.get()); finish(host.get())
+            assertEquals("1", PlayerActivity::class.java.getDeclaredField("dramaId").apply { isAccessible = true }.get(host.get()))
+            assertTrue(host.get().findViewById<TextView>(R.id.status).text.toString().contains("切换失败"))
+        } finally { host.pause().stop().destroy() }
+    }
+
+    @Test fun pausingCancelsInFlightSeasonSwitch() {
+        val release = CountDownLatch(1)
+        val host = player(2)
+        host.get().loadSeasons = { _, _, _ -> listOf(season("1", 2), season("2", 3)) }
+        host.get().loadSeries = { id, _ -> if (id == "2") { release.await(); detail(3, "2") } else detail(2) }
+        try {
+            host.setup(); finish(host.get()); awaitRelated(host.get())
+            playEpisode(host.get(), 2)
+            markPlaying(host.get())
+            host.get().onEpisodeEnded()
+            host.pause()
+            release.countDown()
+            awaitSeason(host.get()); finish(host.get())
+            assertEquals("1", PlayerActivity::class.java.getDeclaredField("dramaId").apply { isAccessible = true }.get(host.get()))
+        } finally { release.countDown(); host.stop().destroy() }
     }
 }

@@ -31,6 +31,7 @@ import androidx.recyclerview.widget.RecyclerView
 import com.duanju.player.core.DirectClient
 import com.duanju.player.core.VideoCache
 import com.duanju.player.core.TaskCancellation
+import com.duanju.player.core.SeriesAggregator
 import com.duanju.player.core.CacheDownload
 import com.duanju.player.core.nativeapi.NativeRemoteVideo
 import com.duanju.player.core.nativeapi.NativeVideoDataSource
@@ -80,10 +81,23 @@ class PlayerActivity : AppCompatActivity() {
     private lateinit var relatedList: RecyclerView
     private lateinit var relatedStatus: TextView
     private lateinit var relatedAdapter: RelatedAdapter
+    private lateinit var seasonStrip: SeasonStrip
     private lateinit var episodeList: RecyclerView
+    private var relatedSeasons = emptyList<SeriesAggregator.Season>()
     private var relatedLoaded = false
     private var relatedLoading = false
     private var showingRelated = false
+    private var relatedThread: Thread? = null
+    private var datesThread: Thread? = null
+    private var datesCancellation = TaskCancellation()
+    private var currentDetail: DirectClient.SeriesDetail? = null
+    private var pendingSeasonAdvance: Long? = null
+    private var completedGeneration: Long? = null
+    private var continuationNote: String? = null
+    private var seasonAdvanceCancellation: TaskCancellation? = null
+    private var seasonAdvanceFuture: Future<*>? = null
+    private var seasonAdvanceAutomatic = false
+    private val seasonExecutor = Executors.newSingleThreadExecutor()
 
     private var dramaId = ""
     private var title = ""
@@ -109,13 +123,19 @@ class PlayerActivity : AppCompatActivity() {
     private var waitingForPrefetch = false
     @Volatile private var currentChapters: List<DirectClient.SeriesEpisode>? = null
     private lateinit var catalog: SeriesCatalog
-    internal var loadSeries: (TaskCancellation) -> DirectClient.SeriesDetail = { task ->
-        NewApiClient.detail(dramaId.substringAfter(':'), "", "", task)
+    internal var loadSeries: (String, TaskCancellation) -> DirectClient.SeriesDetail = { id, task ->
+        NewApiClient.detail(id, "", "", task)
     }
+    internal var loadSeasons: (String, DirectClient.SeriesDetail, TaskCancellation) -> List<SeriesAggregator.Season> = { id, detail, task ->
+        NewApiClient.seasons(id, "", "", detail, task)
+    }
+    // long: 上线时间按季从网页详情读取；测试注入空实现即可避免真实网络。
+    internal var loadSeasonDates: (List<String>, TaskCancellation, (String, String) -> Unit) -> Unit =
+        { ids, task, onDate -> NewApiClient.seasonOnlineDates(ids, task, onDate) }
     private val cacheRecoveryAttempts = HashSet<Int>()
     private val decoderRecoveryAttempts = HashSet<Int>()
     private var playingIdentity: VideoCache.Identity? = null
-    private val relatedCancellation = TaskCancellation()
+    private var relatedCancellation = TaskCancellation()
     private var foreground = false
     private var resumeWhenForeground = true
     /** 进度落库节流计数。 */
@@ -133,9 +153,7 @@ class PlayerActivity : AppCompatActivity() {
     private val speeds = listOf(1f, 1.25f, 1.5f, 1.75f, 2f, 3f, 4f)
 
     private val executor = Executors.newSingleThreadExecutor()
-    internal var prepareEpisode: (Int, Long, Long, TaskCancellation) -> Unit = { episode, startMs, generation, cancellation ->
-        playDirect(episode, startMs, generation, cancellation)
-    }
+    internal var prepareEpisode: ((Int, Long, Long, TaskCancellation) -> Unit)? = null
     private val prefetchExecutor = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
     @Volatile private var prefetchTarget = -1
@@ -285,6 +303,11 @@ class PlayerActivity : AppCompatActivity() {
                 }
             }
 
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                // long: 只有片尾自动接续受暂停影响；手动选季是用户明确操作，暂停不应取消。
+                if (!playWhenReady && seasonAdvanceAutomatic) cancelSeasonAdvance("自动接续已暂停")
+            }
+
             // 首帧真正上屏后才收起 loading：切集时容器高度可能瞬间变化，
             // 若此时就把上一集的旧画面露出来，看起来就是"闪一下"。
             override fun onRenderedFirstFrame() {
@@ -387,6 +410,8 @@ class PlayerActivity : AppCompatActivity() {
             setOnCheckedChangeListener { _, checked ->
                 autoNext = checked
                 AppSettings.setAutoNext(this@PlayerActivity, checked)
+                if (!checked) cancelSeasonAdvance("本集播放完毕，已暂停自动连播")
+                renderStatus()
             }
         }
 
@@ -411,6 +436,8 @@ class PlayerActivity : AppCompatActivity() {
         relatedAdapter = RelatedAdapter(dramaId.substringAfter(':')) { season -> openSeason(season) }
         relatedList.layoutManager = androidx.recyclerview.widget.LinearLayoutManager(this)
         relatedList.adapter = relatedAdapter
+        seasonStrip = findViewById(R.id.player_season_strip)
+        seasonStrip.onPick = ::openSeason
         tabEpisodes.setOnClickListener { showRelated(false) }
         tabRelated.setOnClickListener { showRelated(true) }
 
@@ -425,13 +452,18 @@ class PlayerActivity : AppCompatActivity() {
         startPositionTicker()
         root.post { applyVideoAspect() }
 
-        catalog = SeriesCatalog(loadSeries) { detail ->
-            main.post { if (!isFinishing && !isDestroyed) applyCatalog(detail) }
-        }
+        catalog = createCatalog(dramaId.substringAfter(':'))
         // long: 离线缓存起播不等待网络；同一请求结果也供在线解析与后续选集使用。
         catalog.refresh()
         play(selectedEpisode, pendingSeekMs)
+        loadRelated()
     }
+
+    private fun createCatalog(id: String, initial: DirectClient.SeriesDetail? = null) = SeriesCatalog(
+        { task -> loadSeries(id, task) },
+        { detail -> main.post {
+            if (!isFinishing && !isDestroyed && dramaId.substringAfter(':') == id) applyCatalog(detail)
+        } }, initial)
 
     override fun onResume() {
         super.onResume()
@@ -447,6 +479,7 @@ class PlayerActivity : AppCompatActivity() {
         super.onPause()
         saveProgress()
         foreground = false
+        cancelSeasonAdvance("自动接续已暂停")
         // long: 离开播放页保留用户的暂停意图，下载完成也不能在后台自行发声或连播。
         resumeWhenForeground = false
         player.pause()
@@ -470,16 +503,23 @@ class PlayerActivity : AppCompatActivity() {
         mediaLease?.close()
         mediaLease = null
         if (::catalog.isInitialized) catalog.close()
+        cancelSeasonAdvance()
+        seasonExecutor.shutdownNow()
         executor.shutdownNow()
         prefetchExecutor.shutdownNow()
         diagnostics.close()
         player.release()
         relatedCancellation.cancel()
+        relatedThread?.interrupt()
+        datesCancellation.cancel()
+        datesThread?.interrupt()
         cacheProtection?.close()
         main.removeCallbacksAndMessages(null)
     }
 
     internal fun applyCatalog(detail: DirectClient.SeriesDetail) {
+        if (detail.id != dramaId.substringAfter(':')) return
+        currentDetail = detail
         currentChapters = detail.list
         val updated = maxOf(1, selectedEpisode, detail.episodes, detail.list.maxOfOrNull { it.index } ?: 0)
         if (episodes != updated) {
@@ -771,6 +811,9 @@ class PlayerActivity : AppCompatActivity() {
 
     private fun play(episode: Int, startMs: Long) {
         if (episode !in 1..episodes) return
+        cancelSeasonAdvance()
+        completedGeneration = null
+        continuationNote = null
         // long: 真机复现跳集竞态需要准确的事件顺序，Debug 日志只记录集号，不输出取流地址或密钥。
         if (BuildConfig.DEBUG) android.util.Log.d("PlaybackTrace", "选择播放 episode=$episode prefetch=$prefetchTarget")
         // long: 先保存实际媒体，再停止旧集；准备新集期间不能拿旧进度配新集号。
@@ -819,6 +862,10 @@ class PlayerActivity : AppCompatActivity() {
         stageTotalBytes = 0L
         main.removeCallbacks(stageTicker)
         renderStatus()
+        // long: 后台线程固定持有起播时的剧和目录，换季后旧任务也不能读取新季身份。
+        val seriesId = dramaId.substringAfter(':')
+        val requestCatalog = catalog
+        val prepare = prepareEpisode
         playFuture = executor.submit {
             try {
                 // long: 接管同一集的预取必须等原任务退出，不能超时后再用同一路径启动第二次下载。
@@ -826,7 +873,8 @@ class PlayerActivity : AppCompatActivity() {
                     try { waiting.get() } catch (_: CancellationException) { cancellation.check() }
                 }
                 cancellation.check()
-                prepareEpisode(episode, startMs, generation, cancellation)
+                if (prepare != null) prepare(episode, startMs, generation, cancellation)
+                else playDirect(seriesId, requestCatalog, episode, startMs, generation, cancellation)
             } catch (e: Exception) {
                 if (!cancellation.isCancelled) {
                     android.util.Log.d("PlayerActivity", "第${episode}集播放失败：${e.message}")
@@ -864,8 +912,8 @@ class PlayerActivity : AppCompatActivity() {
     }
 
     /** long: 当前集在线读取，下集完整缓存；每代播放独占远端会话，切集取消会关闭全部在途请求。 */
-    private fun playDirect(episode: Int, startMs: Long, generation: Long, cancellation: TaskCancellation) {
-        val seriesId = dramaId.substringAfter(':')
+    private fun playDirect(seriesId: String, requestCatalog: SeriesCatalog, episode: Int, startMs: Long,
+        generation: Long, cancellation: TaskCancellation) {
         val dir = VideoCache.dir(this)
         val outFile = File(dir, "${seriesId}_$episode.mp4")
         val cacheHit = VideoCache.isComplete(outFile)
@@ -882,7 +930,7 @@ class PlayerActivity : AppCompatActivity() {
                     renderStatus()
                 }
                 val (deviceId, installId) = DirectClient.identity(this)
-                chapters = catalog.get().list
+                chapters = requestCatalog.get().list
                 cancellation.check()
                 val videoId = NewApiClient.episodeVideoId(chapters, episode)
                 val media = NewApiClient.playback(seriesId, videoId, deviceId = deviceId,
@@ -975,6 +1023,7 @@ class PlayerActivity : AppCompatActivity() {
         val cancellation = TaskCancellation()
         prefetchCancellation = cancellation
         val seriesId = dramaId.substringAfter(':')
+        val requestCatalog = catalog
         val context = applicationContext
         prefetchTarget = next
         resetPrefetchProgress()
@@ -983,7 +1032,7 @@ class PlayerActivity : AppCompatActivity() {
             val startedAt = System.currentTimeMillis()
             val retryable = try {
                 cancellation.check()
-                prefetchEpisode(seriesId, next, context, knownChapters, startedAt, cancellation)
+                prefetchEpisode(seriesId, requestCatalog, next, context, knownChapters, startedAt, cancellation)
                 return@submit
             } catch (e: Exception) {
                 if (cancellation.isCancelled || Thread.currentThread().isInterrupted) return@submit
@@ -1024,6 +1073,7 @@ class PlayerActivity : AppCompatActivity() {
     /** 预取一次；成功即返回，异常交给调用方重试。 */
     private fun prefetchEpisode(
         seriesId: String,
+        requestCatalog: SeriesCatalog,
         next: Int,
         context: android.content.Context,
         knownChapters: List<DirectClient.SeriesEpisode>?,
@@ -1037,7 +1087,7 @@ class PlayerActivity : AppCompatActivity() {
         if (!cacheHit) {
             val (deviceId, installId) = DirectClient.identity(context)
             // long: 缓存首帧可能早于目录刷新，预取共用该请求，避免同一剧同时拉两次详情。
-            val chapters = knownChapters ?: catalog.get().list
+            val chapters = knownChapters ?: requestCatalog.get().list
             cancellation.check()
             val media = NewApiClient.playback(
                 seriesId, NewApiClient.episodeVideoId(chapters, next), deviceId = deviceId, installId = installId, cancellation = cancellation
@@ -1144,14 +1194,130 @@ class PlayerActivity : AppCompatActivity() {
         main.removeCallbacks(prefetchTicker)
     }
 
-    private fun onEpisodeEnded() {
-        if (!foreground || playback.playingEpisode != selectedEpisode) return
+    internal fun onEpisodeEnded() {
+        if (!foreground || isFinishing || isDestroyed || failureMessage != null ||
+            playback.playingEpisode != selectedEpisode || completedGeneration == playGeneration ||
+            seasonAdvanceCancellation != null) return
+        completedGeneration = playGeneration
         if (!autoNext) {
-            status("本集播放完毕，已暂停自动连播")
+            continuationNote = "本集播放完毕，已暂停自动连播"
+            renderStatus()
             return
         }
         if (selectedEpisode < episodes) play(selectedEpisode + 1, 0L)
-        else status("已播放至最后一集")
+        else {
+            pendingSeasonAdvance = playGeneration
+            continueToNextSeason()
+        }
+    }
+
+    private fun continueToNextSeason() {
+        if (pendingSeasonAdvance != playGeneration || !foreground || !autoNext || !resumeWhenForeground) return
+        if (!relatedLoaded) {
+            continuationNote = "本季播放完毕，正在加载系列…"
+            renderStatus()
+            if (!relatedLoading) loadRelated()
+            return
+        }
+        pendingSeasonAdvance = null
+        val next = SeriesAggregator.nextSeason(relatedSeasons, dramaId.substringAfter(':'))
+        when {
+            next == null -> { continuationNote = "已播放至本系列最后一集"; renderStatus() }
+            !next.playable -> { continuationNote = "下一季尚未上线：${next.title}"; renderStatus() }
+            else -> switchSeason(next, automatic = true)
+        }
+    }
+
+    private fun cancelSeasonAdvance(message: String? = null) {
+        val pending = pendingSeasonAdvance != null || seasonAdvanceCancellation != null
+        pendingSeasonAdvance = null
+        seasonAdvanceCancellation?.cancel()
+        seasonAdvanceFuture?.cancel(true)
+        seasonAdvanceCancellation = null
+        seasonAdvanceFuture = null
+        seasonAdvanceAutomatic = false
+        if (pending && message != null) {
+            continuationNote = message
+            renderStatus()
+        }
+    }
+
+    /** long: 获取并校验下一季首集后才提交身份切换；后台、手动选集和关闭连播都会撤销在途结果。 */
+    private fun switchSeason(season: SeriesAggregator.Season, automatic: Boolean) {
+        cancelSeasonAdvance()
+        val previousId = dramaId
+        val generation = playGeneration
+        val cancellation = TaskCancellation()
+        seasonAdvanceCancellation = cancellation
+        seasonAdvanceAutomatic = automatic
+        continuationNote = "正在切换到：${season.title}"
+        renderStatus()
+        saveProgress()
+        seasonAdvanceFuture = seasonExecutor.submit {
+            val result = runCatching {
+                cancellation.check()
+                loadSeries(season.id, cancellation).also { detail ->
+                    cancellation.check()
+                    check(detail.id == season.id) { "下一季目录与剧集不匹配" }
+                    val first = detail.list.singleOrNull { it.index == 1 }
+                    check(first != null && !first.disabled && first.vid.isNotBlank()) { "下一季第1集暂不可播放" }
+                }
+            }
+            main.post {
+                if (isFinishing || isDestroyed || cancellation.isCancelled || seasonAdvanceCancellation !== cancellation ||
+                    previousId != dramaId || generation != playGeneration || !foreground ||
+                    (automatic && (!autoNext || !resumeWhenForeground))) return@post
+                seasonAdvanceCancellation = null
+                seasonAdvanceFuture = null
+                seasonAdvanceAutomatic = false
+                result.fold(onSuccess = { commitSeason(season, it) }, onFailure = {
+                    continuationNote = "切换失败：${it.message ?: "请点击系列重试"}"
+                    renderStatus()
+                })
+            }
+        }
+    }
+
+    private fun commitSeason(season: SeriesAggregator.Season, detail: DirectClient.SeriesDetail) {
+        saveProgress()
+        // long: 先使旧媒体进度失效，再更新剧 ID，防止上一季的片尾位置被保存成新季第1集。
+        playback.select(1)
+        playCancellation?.cancel()
+        playFuture?.cancel(true)
+        cancelPrefetch()
+        activeRemoteClose?.close()
+        activeRemoteClose = null
+        currentCache = null
+        player.stop()
+        player.clearMediaItems()
+        catalog.close()
+        relatedCancellation.cancel()
+        relatedThread?.interrupt()
+        relatedLoading = false
+        relatedLoaded = relatedSeasons.isNotEmpty()
+        dramaId = if (':' in dramaId) "${dramaId.substringBefore(':')}:${season.id}" else season.id
+        title = detail.title.ifBlank { season.title }
+        cover = detail.cover ?: season.cover.orEmpty()
+        episodes = maxOf(1, detail.episodes, detail.list.maxOf { it.index })
+        currentDetail = detail
+        currentChapters = detail.list
+        catalog = createCatalog(season.id, detail)
+        cacheRecoveryAttempts.clear()
+        decoderRecoveryAttempts.clear()
+        resetPrefetchProgress()
+        videoWidth = 0
+        videoHeight = 0
+        videoRotation = 0
+        aspectRatio = rememberedAspectRatio() ?: 2f
+        applyVideoAspect()
+        intent.putExtra("dramaId", dramaId).putExtra("title", title).putExtra("cover", cover)
+            .putExtra("episodes", episodes).putExtra("startEpisode", 1)
+        topBar.setTitle(title)
+        relatedAdapter.submit(relatedSeasons, season.id)
+        seasonStrip.submit(relatedSeasons, season.id)
+        renderGroups(1)
+        groupScroll.visibility = if (!showingRelated && episodes > EpisodeGroups.SIZE) View.VISIBLE else View.GONE
+        play(1, 0L)
     }
 
     private fun saveProgress() {
@@ -1178,7 +1344,7 @@ class PlayerActivity : AppCompatActivity() {
         else -> String.format(java.util.Locale.US, "%.1fs", ms / 1000.0)
     }
 
-    /** long: 相关页按需请求明确的系列关系，避免播放时再抓取网页或按标题搜索。 */
+    /** long: 系列入口复用进入播放页时已自动加载的明确关联关系。 */
     private fun showRelated(show: Boolean) {
         showingRelated = show
         if (show) {
@@ -1209,45 +1375,85 @@ class PlayerActivity : AppCompatActivity() {
     private fun loadRelated() {
         if (relatedLoading) return
         relatedLoading = true
+        relatedCancellation.cancel()
+        val cancellation = TaskCancellation().also { relatedCancellation = it }
+        val id = dramaId.substringAfter(':')
+        val requestCatalog = catalog
+        val knownDetail = currentDetail
         relatedStatus.text = "加载中…"
         relatedStatus.isClickable = false
-        relatedStatus.visibility = View.VISIBLE
+        relatedStatus.visibility = if (showingRelated) View.VISIBLE else View.GONE
         relatedList.visibility = View.GONE
-        Thread {
+        seasonStrip.loading()
+        relatedThread = Thread {
             val result = runCatching {
-                val (deviceId, installId) = DirectClient.identity(this)
-                val id = dramaId.substringAfter(':')
-                val current = NewApiClient.detail(id, deviceId, installId, relatedCancellation)
-                NewApiClient.seasons(id, deviceId, installId, current, relatedCancellation)
+                cancellation.check()
+                val current = knownDetail ?: requestCatalog.get()
+                cancellation.check()
+                loadSeasons(id, current, cancellation)
             }
             runOnUiThread {
-                if (isFinishing || isDestroyed) return@runOnUiThread
+                if (isFinishing || isDestroyed || cancellation.isCancelled || relatedCancellation !== cancellation ||
+                    dramaId.substringAfter(':') != id) return@runOnUiThread
                 relatedLoading = false
                 relatedLoaded = result.isSuccess
                 val seasons = result.getOrDefault(emptyList())
+                relatedSeasons = seasons
                 relatedStatus.isClickable = result.isFailure
                 relatedStatus.isFocusable = result.isFailure
                 relatedAdapter.submit(seasons)
+                if (result.isSuccess) {
+                    seasonStrip.submit(seasons, id)
+                    enrichDates(seasons)
+                } else seasonStrip.showError { loadRelated() }
                 relatedStatus.text = if (result.isFailure) "加载失败，点击重试" else "未找到相关剧集"
                 // long: 在途结果可以缓存，但不能抢回用户已离开的相关 Tab。
                 relatedStatus.visibility = if (showingRelated && seasons.isEmpty()) View.VISIBLE else View.GONE
                 relatedList.visibility = if (showingRelated && seasons.isNotEmpty()) View.VISIBLE else View.GONE
+                if (pendingSeasonAdvance == playGeneration) {
+                    if (result.isSuccess) continueToNextSeason()
+                    else {
+                        pendingSeasonAdvance = null
+                        continuationNote = "系列加载失败，请点击系列重试"
+                        renderStatus()
+                    }
+                } else renderStatus()
             }
-        }.start()
+        }.also { it.start() }
     }
 
-    /** 点击「相关」里的某一季，进入它的详情页。 */
+    /** long: 只补缺失日期的季；逐条回填，切季后旧结果按剧 ID 校验丢弃。 */
+    private fun enrichDates(seasons: List<SeriesAggregator.Season>) {
+        datesCancellation.cancel()
+        datesThread?.interrupt()
+        val missing = seasons.filter { it.onlineDate == null }.map { it.id }
+        if (missing.isEmpty()) return
+        val cancellation = TaskCancellation().also { datesCancellation = it }
+        datesThread = Thread {
+            runCatching { loadSeasonDates(missing, cancellation) { id, date -> applySeasonDate(id, date) } }
+        }.also { it.start() }
+    }
+
+    private fun applySeasonDate(id: String, date: String) {
+        main.post {
+            if (isFinishing || isDestroyed || datesCancellation.isCancelled) return@post
+            val index = relatedSeasons.indexOfFirst { it.id == id }
+            if (index < 0 || relatedSeasons[index].onlineDate != null) return@post
+            relatedSeasons = relatedSeasons.toMutableList().also { it[index] = it[index].copy(onlineDate = date) }
+            val current = dramaId.substringAfter(':')
+            relatedAdapter.submit(relatedSeasons, current)
+            seasonStrip.submit(relatedSeasons, current)
+        }
+    }
+
+    /** long: 手动选季和片尾接续共用同一播放页，当前季高亮、缓存和历史随剧 ID 一起切换。 */
     private fun openSeason(season: com.duanju.player.core.SeriesAggregator.Season) {
+        if (season.id == dramaId.substringAfter(':')) return
         if (!season.playable) {
             android.widget.Toast.makeText(this, "该季还未上线", android.widget.Toast.LENGTH_SHORT).show()
             return
         }
-        startActivity(
-            android.content.Intent(this, DetailActivity::class.java)
-                .putExtra("dramaId", season.id)
-                .putExtra("title", season.title)
-                .putExtra("episodes", season.episodes)
-        )
+        switchSeason(season, automatic = false)
     }
 
     /**
@@ -1265,6 +1471,7 @@ class PlayerActivity : AppCompatActivity() {
      */
     private fun firstLine(): String {
         failureMessage?.let { return "当前第${selectedEpisode}集 · $it" }
+        continuationNote?.let { return "当前第${selectedEpisode}集 · $it" }
         val text = StringBuilder("当前第${selectedEpisode}集")
         if (mediaQuality > 0) text.append(" · ${mediaQuality}p")
         if (playingBytes > 0L) text.append(" · ${VideoCache.formatSize(playingBytes)}")
@@ -1308,8 +1515,16 @@ class PlayerActivity : AppCompatActivity() {
      * 表现为切集时下方选集面板轻微跳动。
      */
     private fun prefetchLine(): String {
-        // 最后一集没有下一集，说什么预加载都是废话。
-        if (selectedEpisode >= episodes) return "已是最后一集"
+        if (selectedEpisode >= episodes) {
+            val next = SeriesAggregator.nextSeason(relatedSeasons, dramaId.substringAfter(':'))
+            return when {
+                next != null && !next.playable -> "下一季未上线：${next.title}"
+                next != null && autoNext -> "播完接续：${next.title} · 第1集"
+                next != null -> "本季最后一集 · 自动连播已关闭"
+                relatedLoading -> "本季最后一集 · 正在加载系列…"
+                else -> "已是本季最后一集"
+            }
+        }
         val nextCached = com.duanju.player.core.CacheMeta.get(this, episodeCacheFile(selectedEpisode + 1))
         val prefetchOn = AppSettings.prefetchNext(this)
         // 关了预加载也要报缓存：下一集可能早就下过了，不用等下载就能连播。

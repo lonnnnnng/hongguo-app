@@ -17,6 +17,7 @@ import androidx.recyclerview.widget.RecyclerView
 import androidx.annotation.OptIn
 import androidx.media3.common.util.UnstableApi
 import com.duanju.player.core.DirectClient
+import com.duanju.player.core.TaskCancellation
 import com.duanju.player.core.nativeapi.NewApiClient
 import java.util.concurrent.Executors
 
@@ -52,10 +53,12 @@ class DetailActivity : AppCompatActivity() {
     private lateinit var relatedList: RecyclerView
     private lateinit var relatedStatus: TextView
     private lateinit var relatedAdapter: RelatedAdapter
+    private lateinit var seasonStrip: SeasonStrip
     private var relatedLoaded = false
     private var relatedLoading = false
     private var relatedGeneration = 0L
     private var showingRelated = false
+    private var relatedSeasons = emptyList<com.duanju.player.core.SeriesAggregator.Season>()
 
     private val executor = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
@@ -67,11 +70,17 @@ class DetailActivity : AppCompatActivity() {
         val (deviceId, installId) = DirectClient.identity(this)
         NewApiClient.detail(seriesId, deviceId, installId)
     }
-    internal var loadSeasons: () -> List<com.duanju.player.core.SeriesAggregator.Season> = {
+    internal var loadSeasons: (TaskCancellation) -> List<com.duanju.player.core.SeriesAggregator.Season> = { task ->
         val (deviceId, installId) = DirectClient.identity(this)
-        NewApiClient.seasons(seriesId, deviceId, installId, detail)
+        NewApiClient.seasons(seriesId, deviceId, installId, detail, task)
     }
+    // long: 上线时间来自网页详情，按季读取；测试可注入以避开真实网络。
+    internal var loadSeasonDates: (List<String>, TaskCancellation, (String, String) -> Unit) -> Unit =
+        { ids, task, onDate -> NewApiClient.seasonOnlineDates(ids, task, onDate) }
     private var relatedThread: Thread? = null
+    private var relatedCancellation = TaskCancellation()
+    private var datesThread: Thread? = null
+    private var datesCancellation = TaskCancellation()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -120,6 +129,8 @@ class DetailActivity : AppCompatActivity() {
         relatedAdapter = RelatedAdapter(seriesId) { season -> openSeason(season) }
         relatedList.layoutManager = androidx.recyclerview.widget.LinearLayoutManager(this)
         relatedList.adapter = relatedAdapter
+        seasonStrip = findViewById(R.id.detail_season_strip)
+        seasonStrip.onPick = ::openSeason
         tabEpisodes.setOnClickListener { showRelated(false) }
         tabRelated.setOnClickListener { showRelated(true) }
 
@@ -162,11 +173,13 @@ class DetailActivity : AppCompatActivity() {
         scroll.visibility = View.VISIBLE
         title.text = data.title
         topBar.setTitle(data.title)
-        // 标题可能来自首页卡片（简写），拿到详情后重算「相关」的搜索词。
+        // long: 详情成功后自动加载系列，旧请求不能覆盖刷新后的目录。
+        relatedCancellation.cancel()
+        relatedThread?.interrupt()
         relatedLoaded = false
         relatedLoading = false
         relatedGeneration++
-        if (showingRelated) showRelated(true)
+        loadRelated()
 
         BitmapLoader.load(data.cover, cover)
 
@@ -224,7 +237,7 @@ class DetailActivity : AppCompatActivity() {
             activeGroup = ranges.firstOrNull()
             return
         }
-        groupScroll.visibility = View.VISIBLE
+        groupScroll.visibility = if (showingRelated) View.GONE else View.VISIBLE
         val firstPlayable = data.list.firstOrNull { !it.disabled }?.index ?: 1
         val initial = ranges.firstOrNull { firstPlayable in it } ?: ranges.first()
         activeGroup = initial
@@ -263,7 +276,7 @@ class DetailActivity : AppCompatActivity() {
         introToggle.text = if (introExpanded) "收起" else "展开"
     }
 
-    /** 选集 / 相关 切换；相关页首次点击时才请求搜索接口。 */
+    /** long: 完整系列列表与选集切换共用已自动加载的结果。 */
     private fun showRelated(show: Boolean) {
         showingRelated = show
         if (show) {
@@ -295,21 +308,17 @@ class DetailActivity : AppCompatActivity() {
         if (relatedLoading) return
         relatedLoading = true
         val generation = ++relatedGeneration
-        val current = detail?.title ?: seriesTitle
-        if (current.isBlank()) {
-            relatedLoading = false
-            relatedStatus.text = "暂无可关联的剧集"
-            relatedStatus.visibility = View.VISIBLE
-            return
-        }
+        relatedCancellation.cancel()
+        val cancellation = TaskCancellation().also { relatedCancellation = it }
+        seasonStrip.loading()
         relatedStatus.text = "加载中…"
         relatedStatus.isClickable = false
-        relatedStatus.visibility = View.VISIBLE
+        relatedStatus.visibility = if (showingRelated) View.VISIBLE else View.GONE
         relatedList.visibility = View.GONE
         relatedThread = Thread {
-            val result = runCatching { loadSeasons() }
+            val result = runCatching { cancellation.check(); loadSeasons(cancellation) }
             runOnUiThread {
-                if (isFinishing || isDestroyed) return@runOnUiThread
+                if (isFinishing || isDestroyed || cancellation.isCancelled) return@runOnUiThread
                 if (generation != relatedGeneration) return@runOnUiThread
                 relatedLoading = false
                 // long: 接口失败不能缓存成“没有相关剧集”，保留重试入口及真实空结果的区别。
@@ -317,13 +326,41 @@ class DetailActivity : AppCompatActivity() {
                 val seasons = result.getOrDefault(emptyList())
                 relatedStatus.isClickable = result.isFailure
                 relatedStatus.isFocusable = result.isFailure
+                relatedSeasons = seasons
                 relatedAdapter.submit(seasons)
+                if (result.isSuccess) {
+                    seasonStrip.submit(seasons, seriesId)
+                    enrichDates(seasons)
+                } else seasonStrip.showError { loadRelated() }
                 // long: 回复只更新数据，是否显示仍服从用户当前选择的 Tab。
                 relatedStatus.visibility = if (showingRelated && seasons.isEmpty()) View.VISIBLE else View.GONE
                 if (seasons.isEmpty()) relatedStatus.text = if (result.isFailure) "加载失败，点击重试" else "未找到相关剧集"
                 relatedList.visibility = if (showingRelated && seasons.isNotEmpty()) View.VISIBLE else View.GONE
             }
         }.also { it.start() }
+    }
+
+    /** long: 只补缺失日期的季；结果逐条回填，失败保持不显示。 */
+    private fun enrichDates(seasons: List<com.duanju.player.core.SeriesAggregator.Season>) {
+        datesCancellation.cancel()
+        datesThread?.interrupt()
+        val missing = seasons.filter { it.onlineDate == null }.map { it.id }
+        if (missing.isEmpty()) return
+        val cancellation = TaskCancellation().also { datesCancellation = it }
+        datesThread = Thread {
+            runCatching { loadSeasonDates(missing, cancellation) { id, date -> applySeasonDate(id, date) } }
+        }.also { it.start() }
+    }
+
+    private fun applySeasonDate(id: String, date: String) {
+        runOnUiThread {
+            if (isFinishing || isDestroyed || datesCancellation.isCancelled) return@runOnUiThread
+            val index = relatedSeasons.indexOfFirst { it.id == id }
+            if (index < 0 || relatedSeasons[index].onlineDate != null) return@runOnUiThread
+            relatedSeasons = relatedSeasons.toMutableList().also { it[index] = it[index].copy(onlineDate = date) }
+            relatedAdapter.submit(relatedSeasons, seriesId)
+            seasonStrip.submit(relatedSeasons, seriesId)
+        }
     }
 
     /** 打开某一季的详情；当前这一季直接忽略。 */
@@ -358,6 +395,9 @@ class DetailActivity : AppCompatActivity() {
     override fun onDestroy() {
         super.onDestroy()
         executor.shutdownNow()
+        relatedCancellation.cancel()
         relatedThread?.interrupt()
+        datesCancellation.cancel()
+        datesThread?.interrupt()
     }
 }

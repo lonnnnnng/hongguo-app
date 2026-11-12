@@ -81,17 +81,21 @@ class AsyncPageRegressionTest {
         } finally { controller.pause().stop().destroy() }
     }
 
-    @Test fun relatedFailureIsRetryableInsteadOfCachedAsEmpty() {
+    @Test fun relatedFailureKeepsSeriesRetryInsteadOfCachingEmpty() {
         val intent = Intent(RuntimeEnvironment.getApplication(), DetailActivity::class.java)
             .putExtra("dramaId", "series").putExtra("title", "示例剧")
         val controller = Robolectric.buildActivity(DetailActivity::class.java, intent)
         val activity = controller.get()
         activity.loadDetail = { DirectClient.SeriesDetail("series", "示例剧", null, 1, 0, 1, "", emptyList(), "",
             listOf(DirectClient.SeriesEpisode(1, "vid", 60, false))) }
+        activity.loadSeasonDates = { _, _, _ -> }
         var requests = 0
-        activity.loadSeasons = {
+        activity.loadSeasons = { _ ->
             if (++requests == 1) throw java.io.IOException("模拟关联失败")
-            listOf(SeriesAggregator.Season("second", "示例剧第二季", "示例剧", 2, 2, "短剧", true, null))
+            listOf(
+                SeriesAggregator.Season("series", "示例剧", "示例剧", 1, 1, "短剧", true, null, onlineDate = "2025-03-04"),
+                SeriesAggregator.Season("second", "示例剧第二季", "示例剧", 2, 2, "短剧", true, null, onlineDate = "2026-12-01")
+            )
         }
         fun awaitRelated() {
             val thread = DetailActivity::class.java.getDeclaredField("relatedThread").apply { isAccessible = true }.get(activity) as Thread
@@ -102,16 +106,18 @@ class AsyncPageRegressionTest {
         try {
             controller.setup()
             finishQueuedWork(activity)
-            activity.findViewById<View>(R.id.detail_tab_related).performClick()
+            // long: 系列在详情加载完成后自动请求，无需先点开“系列”页。
             awaitRelated()
-            val status = activity.findViewById<android.widget.TextView>(R.id.detail_related_status)
-            assertTrue(status.isClickable)
-            assertEquals("加载失败，点击重试", status.text.toString())
+            val status = activity.findViewById<android.widget.TextView>(R.id.season_strip_status)
+            assertEquals(View.VISIBLE, status.visibility)
+            assertEquals("系列加载失败，点击重试", status.text.toString())
             status.performClick()
             awaitRelated()
             assertEquals(2, requests)
-            assertEquals(1, activity.findViewById<RecyclerView>(R.id.detail_related).adapter!!.itemCount)
             assertEquals(View.GONE, status.visibility)
+            val strip = activity.findViewById<View>(R.id.detail_season_strip)
+            assertEquals(View.VISIBLE, strip.visibility)
+            assertEquals(2, activity.findViewById<RecyclerView>(R.id.season_strip_list).adapter!!.itemCount)
         } finally { controller.pause().stop().destroy() }
     }
 
@@ -208,29 +214,35 @@ class AsyncPageRegressionTest {
             "series", "示例剧", null, 1, 0, 1, "", emptyList(), "",
             listOf(DirectClient.SeriesEpisode(1, "vid", 60, false))
         ) }
+        activity.loadSeasonDates = { _, _, _ -> }
         val started = CountDownLatch(1)
         val release = CountDownLatch(1)
-        activity.loadSeasons = {
+        activity.loadSeasons = { _ ->
             started.countDown()
             waitIgnoringInterrupt(release)
-            listOf(SeriesAggregator.Season("second", "示例剧第二季", "示例剧", 2, 2, "短剧", true, null))
+            listOf(SeriesAggregator.Season("series", "示例剧", "示例剧", 1, 1, "短剧", true, null),
+                SeriesAggregator.Season("second", "示例剧第二季", "示例剧", 2, 2, "短剧", true, null))
         }
-        try {
-            controller.setup()
-            finishQueuedWork(activity)
-            activity.findViewById<View>(R.id.detail_tab_related).performClick()
-            assertTrue(started.await(2, TimeUnit.SECONDS))
-            activity.findViewById<View>(R.id.detail_tab_episodes).performClick()
-            release.countDown()
+        fun awaitRelated() {
             val thread = DetailActivity::class.java.getDeclaredField("relatedThread").apply { isAccessible = true }.get(activity) as Thread
             thread.join(2000)
             assertFalse(thread.isAlive)
             shadowOf(Looper.getMainLooper()).idle()
+        }
+        try {
+            controller.setup()
+            finishQueuedWork(activity)
+            assertTrue(started.await(2, TimeUnit.SECONDS))
+            activity.findViewById<View>(R.id.detail_tab_related).performClick()
+            activity.findViewById<View>(R.id.detail_tab_episodes).performClick()
+            release.countDown()
+            awaitRelated()
             assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.detail_episodes).visibility)
             assertEquals(View.GONE, activity.findViewById<View>(R.id.detail_related).visibility)
             assertEquals(View.GONE, activity.findViewById<View>(R.id.detail_related_status).visibility)
             activity.findViewById<View>(R.id.detail_tab_related).performClick()
             assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.detail_related).visibility)
+            assertEquals(2, activity.findViewById<RecyclerView>(R.id.detail_related).adapter!!.itemCount)
         } finally { release.countDown(); controller.pause().stop().destroy() }
     }
 

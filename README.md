@@ -1,8 +1,12 @@
 # hongguo-app
 
-红果短剧 Android 客户端，源码仓库 `lonnnnnng/hongguo-app` 保持私有。应用直接调用红果新版接口，不依赖自建服务，包名为 `com.duanju.player`，当前版本为 `0.1.44` / versionCode `30`。
+红果短剧 Android 客户端，源码仓库 `lonnnnnng/hongguo-app` 保持私有。应用直接调用红果新版接口，不依赖自建服务，包名为 `com.duanju.player`，当前版本为 `0.1.45` / versionCode `31`。
 
 首页现为完整排行榜，顶部保留搜索入口。分类和榜型来自新版接口的目录，目前支持7类、33个入口；搜索、详情和播放继续使用 `NewApiClient`，剧集系列关系使用官方接口。当前请求已接入 guoapp 的完整签名与本机设备注册方案，设备身份首次联网注册并保存，APK 不再打包旧共享 profile。当前集使用 Range 在线读取并缓存，下集可完整解密并落盘预取。排行榜改造与验收边界见 [排行榜首页](docs/ranking-home.md)。
+
+详情和播放页会自动展示该剧的全部季度，季卡片显示集数与上线时间；本季最后一集播完且“自动连播”开启时，自动切到下一季第 1 集。上线时间取网页详情 `first_visible_time`，与参考项目一致。系列接口、跨季规则和真机验证见 [guoapp 迁移记录](docs/guoapp-migration.md)。
+
+v0.1.45 新增系列多季自动展示、每季上线时间与跨季自动接续。变更与真机验收见 [v0.1.45 发布记录](docs/release-v0.1.45.md)。
 
 v0.1.44 接入 guoapp 请求方案，开发阶段已通过 Kotlin 真实接口闭环与 Redmi Note 8 Pro 播放验收；播放器状态第一行以“当前第 N 集”开头，进度放在最后。新增解码失败的一次自动重试，保留位置和缓存。变更见 [v0.1.44 发布记录](docs/release-v0.1.44.md)，来源、实现范围及异常记录见 [guoapp 迁移记录](docs/guoapp-migration.md)。
 

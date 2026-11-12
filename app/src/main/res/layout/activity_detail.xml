@@ -170,7 +170,13 @@
                     android:textSize="12sp"
                     android:visibility="gone" />
 
-                <!-- 选集 / 相关 -->
+                <com.duanju.player.SeasonStrip
+                    android:id="@+id/detail_season_strip"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:visibility="gone" />
+
+                <!-- 选集 / 系列 -->
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -223,7 +229,7 @@
                             android:minHeight="48dp"
                             android:minWidth="48dp"
                             android:gravity="center"
-                            android:text="相关"
+                            android:text="@string/series_title"
                             android:textColor="@color/app_on_surface_variant"
                             android:textSize="13sp" />
 

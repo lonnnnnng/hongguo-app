@@ -14,13 +14,14 @@ import com.duanju.player.core.SeriesAggregator
  * 当前正在看的这一季高亮并标注「当前」，未上线（预约剧壳）标注「待上线」。
  */
 class RelatedAdapter(
-    private val currentId: String,
+    private var currentId: String,
     private val onPick: (SeriesAggregator.Season) -> Unit
 ) : RecyclerView.Adapter<RelatedAdapter.Holder>() {
 
     private val items = ArrayList<SeriesAggregator.Season>()
 
-    fun submit(list: List<SeriesAggregator.Season>) {
+    fun submit(list: List<SeriesAggregator.Season>, current: String = currentId) {
+        currentId = current
         items.clear()
         items.addAll(list)
         notifyDataSetChanged()
@@ -42,11 +43,16 @@ class RelatedAdapter(
                 if (current) R.color.accent else R.color.app_on_bg
             )
         )
-        holder.meta.text = when {
-            !season.playable -> "未上线"
-            season.episodes > 0 -> "全${season.episodes}集"
-            else -> season.type
-        }
+        // long: 上线日期与集数并列展示；接口没给日期时不补猜测值。
+        val online = com.duanju.player.core.nativeapi.OnlineDates.label(season.onlineDate)
+        holder.meta.text = listOfNotNull(
+            when {
+                !season.playable -> "未上线"
+                season.episodes > 0 -> "全${season.episodes}集"
+                else -> season.type.ifBlank { null }
+            },
+            online
+        ).joinToString(" · ")
         BitmapLoader.load(season.cover, holder.cover)
         holder.badge.visibility = if (current) View.VISIBLE else View.GONE
         holder.badge.text = "当前"
