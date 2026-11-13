@@ -16,6 +16,7 @@ import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.core.view.ViewCompat
+import androidx.core.view.isGone
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -87,6 +88,7 @@ class PlayerActivity : AppCompatActivity() {
     private var relatedSeasons = emptyList<SeriesAggregator.Season>()
     private var relatedLoaded = false
     private var relatedLoading = false
+    private var relatedFailed = false
     private var showingRelated = false
     private var relatedThread: Thread? = null
     private var datesThread: Thread? = null
@@ -322,6 +324,10 @@ class PlayerActivity : AppCompatActivity() {
             }
 
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                // long: 返回前台后由用户明确点播放恢复跨季接续；后台事件不能重新授权自动播放。
+                if (foreground && playWhenReady && reason == Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST) {
+                    resumeWhenForeground = true
+                }
                 // long: 只有片尾自动接续受暂停影响；手动选季是用户明确操作，暂停不应取消。
                 if (!playWhenReady && seasonAdvanceAutomatic) cancelSeasonAdvance("自动接续已暂停")
             }
@@ -1408,6 +1414,7 @@ class PlayerActivity : AppCompatActivity() {
         relatedThread?.interrupt()
         relatedLoading = false
         relatedLoaded = relatedSeasons.isNotEmpty()
+        relatedFailed = false
         dramaId = if (':' in dramaId) "${dramaId.substringBefore(':')}:${season.id}" else season.id
         title = detail.title.ifBlank { season.title }
         cover = detail.cover ?: season.cover.orEmpty()
@@ -1460,11 +1467,12 @@ class PlayerActivity : AppCompatActivity() {
     /** long: 非系列剧不显示系列页；加载完成前按标题季号预判，加载后以“是否还有其它季”为准。 */
     private fun updateRelatedTab() {
         val hinted = SeriesAggregator.seasonNumber(currentDetail?.title ?: title) > 1 || (currentDetail?.seasonIndex ?: 0) > 1
-        val isSeries = if (relatedLoaded) SeriesAggregator.hasOtherSeason(relatedSeasons, dramaId.substringAfter(':')) else hinted
+        // long: 请求失败代表关系未知，保留可见入口供重试，不能当作已确认的单季剧。
+        val isSeries = if (relatedLoaded) SeriesAggregator.hasOtherSeason(relatedSeasons, dramaId.substringAfter(':')) else hinted || relatedFailed
         tabRelated.visibility = if (isSeries) View.VISIBLE else View.GONE
         if (!isSeries) {
-            tabRelatedIndicator.visibility = View.GONE
             if (showingRelated) showRelated(false)
+            tabRelatedIndicator.visibility = View.GONE
         }
     }
 
@@ -1476,6 +1484,7 @@ class PlayerActivity : AppCompatActivity() {
         } else {
             SectionTabs.apply(tabEpisodes, tabEpisodesIndicator, tabRelated, tabRelatedIndicator)
         }
+        if (tabRelated.isGone) tabRelatedIndicator.visibility = View.GONE
         groupScroll.visibility = if (!show && episodes > EpisodeGroups.SIZE) View.VISIBLE else View.GONE
         episodeList.visibility = if (show) View.GONE else View.VISIBLE
         relatedList.visibility = if (show) View.VISIBLE else View.GONE
@@ -1520,6 +1529,7 @@ class PlayerActivity : AppCompatActivity() {
                     dramaId.substringAfter(':') != id) return@runOnUiThread
                 relatedLoading = false
                 relatedLoaded = result.isSuccess
+                relatedFailed = result.isFailure
                 val seasons = result.getOrDefault(emptyList())
                 relatedSeasons = seasons
                 relatedStatus.isClickable = result.isFailure
@@ -1530,6 +1540,7 @@ class PlayerActivity : AppCompatActivity() {
                 // long: 在途结果可以缓存，但不能抢回用户已离开的相关 Tab。
                 relatedStatus.visibility = if (showingRelated && seasons.isEmpty()) View.VISIBLE else View.GONE
                 relatedList.visibility = if (showingRelated && seasons.isNotEmpty()) View.VISIBLE else View.GONE
+                updateRelatedTab()
                 if (pendingSeasonAdvance == playGeneration) {
                     if (result.isSuccess) continueToNextSeason()
                     else {

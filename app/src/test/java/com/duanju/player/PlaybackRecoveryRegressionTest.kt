@@ -59,8 +59,9 @@ class PlaybackRecoveryRegressionTest {
         assertTrue(playback.ready(playback.selectedEpisode, generation))
     }
     private fun awaitRelated(activity: PlayerActivity) {
-        (PlayerActivity::class.java.getDeclaredField("relatedThread").apply { isAccessible = true }.get(activity) as Thread?)
-            ?.join(4000)
+        val thread = PlayerActivity::class.java.getDeclaredField("relatedThread").apply { isAccessible = true }.get(activity) as Thread?
+        thread?.join(4000)
+        assertFalse("系列请求应已退出", thread?.isAlive == true)
         shadowOf(Looper.getMainLooper()).idle()
     }
     private fun awaitSeason(activity: PlayerActivity) {
@@ -105,6 +106,101 @@ class PlaybackRecoveryRegressionTest {
             assertEquals(View.VISIBLE, host.get().findViewById<View>(R.id.playback_error).visibility)
         } finally { host.pause().stop().destroy() }
         assertEquals(true, values.last())
+    }
+
+    @Test fun delayedMultiSeasonResponseRevealsFirstSeasonPlayerTab() {
+        val release = CountDownLatch(1)
+        val host = player(2)
+        host.get().loadSeries = { _, _ -> detail(2).copy(title = "示例剧第一季", seasonIndex = 1) }
+        host.get().loadSeasons = { _, _, _ -> release.await(); listOf(season("1", 2), season("2", 3)) }
+        try {
+            host.setup(); finish(host.get())
+            val tab = host.get().findViewById<View>(R.id.tab_related)
+            assertEquals(View.GONE, tab.visibility)
+            release.countDown(); awaitRelated(host.get())
+            assertTrue(tab.isShown)
+            tab.performClick()
+            assertEquals(2, host.get().findViewById<RecyclerView>(R.id.related_list).adapter!!.itemCount)
+        } finally { release.countDown(); host.pause().stop().destroy() }
+    }
+
+    @Test fun delayedSingleSeasonResponseHidesHintedTabAndReturnsToEpisodes() {
+        val release = CountDownLatch(1)
+        val host = player(2)
+        host.get().loadSeries = { _, _ -> detail(2).copy(title = "示例剧第二季", seasonIndex = 2) }
+        host.get().loadSeasons = { _, _, _ -> release.await(); listOf(season("1", 2)) }
+        try {
+            host.setup(); finish(host.get())
+            val tab = host.get().findViewById<View>(R.id.tab_related)
+            assertTrue(tab.isShown)
+            tab.performClick()
+            release.countDown(); awaitRelated(host.get())
+            assertEquals(View.GONE, tab.visibility)
+            assertEquals(View.GONE, host.get().findViewById<View>(R.id.tab_related_indicator).visibility)
+            assertEquals(View.VISIBLE, host.get().findViewById<View>(R.id.episode_list).visibility)
+            assertEquals(View.GONE, host.get().findViewById<View>(R.id.related_status).visibility)
+        } finally { release.countDown(); host.pause().stop().destroy() }
+    }
+
+    @Test fun playerSeriesFailureExposesRetryUntilSuccessfulSingleSeasonResponse() {
+        val host = player(2)
+        host.get().loadSeries = { _, _ -> detail(2) }
+        var requests = 0
+        host.get().loadSeasons = { _, _, _ ->
+            if (++requests <= 2) throw IOException("模拟系列失败")
+            listOf(season("1", 2))
+        }
+        try {
+            host.setup(); finish(host.get()); awaitRelated(host.get())
+            val tab = host.get().findViewById<View>(R.id.tab_related)
+            assertTrue(tab.isShown)
+            tab.performClick(); awaitRelated(host.get())
+            val retry = host.get().findViewById<View>(R.id.related_status)
+            assertTrue(retry.isShown)
+            assertTrue(retry.isClickable)
+            retry.performClick(); awaitRelated(host.get())
+            assertEquals(3, requests)
+            assertEquals(View.GONE, tab.visibility)
+            assertEquals(View.GONE, host.get().findViewById<View>(R.id.tab_related_indicator).visibility)
+            assertEquals(View.VISIBLE, host.get().findViewById<View>(R.id.episode_list).visibility)
+        } finally { host.pause().stop().destroy() }
+    }
+
+    @Test fun userPlayAfterBackgroundRestoresEndOfSeasonContinuation() {
+        val host = player(1)
+        val requested = java.util.concurrent.CopyOnWriteArrayList<String>()
+        host.get().loadSeries = { id, _ -> requested += id; detail(if (id == "2") 3 else 1, id) }
+        host.get().loadSeasons = { _, _, _ -> listOf(season("1", 1), season("2", 3)) }
+        try {
+            host.setup(); finish(host.get()); awaitRelated(host.get()); markPlaying(host.get())
+            host.pause().stop().start().resume()
+            val engine = PlayerActivity::class.java.getDeclaredField("player").apply { isAccessible = true }
+                .get(host.get()) as androidx.media3.exoplayer.ExoPlayer
+            assertFalse(engine.playWhenReady)
+            assertEquals(listOf("1"), requested)
+            engine.play()
+            shadowOf(Looper.getMainLooper()).idle()
+            host.get().onEpisodeEnded(); awaitSeason(host.get()); finish(host.get())
+            assertEquals(listOf("1", "2"), requested)
+            assertEquals("2", PlayerActivity::class.java.getDeclaredField("dramaId").apply { isAccessible = true }.get(host.get()))
+        } finally { host.pause().stop().destroy() }
+    }
+
+    @Test fun backgroundPlayRequestCannotAuthorizeSeasonContinuation() {
+        val host = player(1)
+        host.get().loadSeries = { _, _ -> detail(1) }
+        host.get().loadSeasons = { _, _, _ -> listOf(season("1", 1), season("2", 3)) }
+        try {
+            host.setup(); finish(host.get()); awaitRelated(host.get()); markPlaying(host.get())
+            host.pause().stop()
+            val engine = PlayerActivity::class.java.getDeclaredField("player").apply { isAccessible = true }
+                .get(host.get()) as androidx.media3.exoplayer.ExoPlayer
+            engine.play()
+            shadowOf(Looper.getMainLooper()).idle()
+            host.start().resume()
+            assertFalse(engine.playWhenReady)
+            assertEquals(false, PlayerActivity::class.java.getDeclaredField("resumeWhenForeground").apply { isAccessible = true }.get(host.get()))
+        } finally { host.pause().stop().destroy() }
     }
     @Test fun localContainerFailureInvalidatesOnceButUnsupportedFormatKeepsCache() {
         val host = player()

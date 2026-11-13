@@ -111,13 +111,45 @@ class AsyncPageRegressionTest {
             val status = activity.findViewById<android.widget.TextView>(R.id.detail_related_status)
             // long: 系列只在“系列”页展示，未切到该页时失败提示不抢占选集列表。
             assertEquals(View.GONE, status.visibility)
-            activity.findViewById<View>(R.id.detail_tab_related).performClick()
+            val tab = activity.findViewById<View>(R.id.detail_tab_related)
+            // long: 隐藏控件也能被 performClick 调用，必须先验证真实用户能看到入口。
+            assertTrue(tab.isShown)
+            tab.performClick()
             awaitRelated()
             assertEquals(2, requests)
             assertEquals(View.GONE, status.visibility)
             val related = activity.findViewById<RecyclerView>(R.id.detail_related)
             assertEquals(View.VISIBLE, related.visibility)
             assertEquals(2, related.adapter!!.itemCount)
+        } finally { controller.pause().stop().destroy() }
+    }
+
+    @Test fun relatedRetryConfirmingSingleSeasonReturnsToEpisodesAndHidesIndicator() {
+        val controller = Robolectric.buildActivity(DetailActivity::class.java,
+            Intent(RuntimeEnvironment.getApplication(), DetailActivity::class.java).putExtra("dramaId", "1"))
+        val activity = controller.get()
+        activity.loadDetail = { DirectClient.SeriesDetail("1", "示例剧第一季", null, 1, 0, 1, "", emptyList(), "",
+            listOf(DirectClient.SeriesEpisode(1, "vid", 60, false))) }
+        activity.loadSeasonDates = { _, _, _ -> }
+        var requests = 0
+        activity.loadSeasons = { _ ->
+            if (++requests <= 2) throw java.io.IOException("模拟关联失败")
+            listOf(SeriesAggregator.Season("1", "示例剧第一季", "示例剧", 1, 1, "", true))
+        }
+        try {
+            controller.setup(); finishQueuedWork(activity); awaitRelated(activity)
+            val tab = activity.findViewById<View>(R.id.detail_tab_related)
+            assertTrue(tab.isShown)
+            tab.performClick(); awaitRelated(activity)
+            val retry = activity.findViewById<View>(R.id.detail_related_status)
+            assertTrue(retry.isShown)
+            assertTrue(retry.isClickable)
+            retry.performClick(); awaitRelated(activity)
+            assertEquals(3, requests)
+            assertEquals(View.GONE, tab.visibility)
+            assertEquals(View.GONE, activity.findViewById<View>(R.id.detail_tab_related_indicator).visibility)
+            assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.detail_episodes).visibility)
+            assertEquals(View.GONE, retry.visibility)
         } finally { controller.pause().stop().destroy() }
     }
 

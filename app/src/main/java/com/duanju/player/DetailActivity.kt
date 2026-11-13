@@ -12,6 +12,7 @@ import android.widget.ProgressBar
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.core.view.isGone
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import androidx.annotation.OptIn
@@ -56,6 +57,7 @@ class DetailActivity : AppCompatActivity() {
     private lateinit var relatedAdapter: RelatedAdapter
     private var relatedLoaded = false
     private var relatedLoading = false
+    private var relatedFailed = false
     private var relatedGeneration = 0L
     private var showingRelated = false
     private var relatedSeasons = emptyList<com.duanju.player.core.SeriesAggregator.Season>()
@@ -176,6 +178,7 @@ class DetailActivity : AppCompatActivity() {
         relatedThread?.interrupt()
         relatedLoaded = false
         relatedLoading = false
+        relatedFailed = false
         relatedGeneration++
         loadRelated()
         updateRelatedTab()
@@ -278,11 +281,12 @@ class DetailActivity : AppCompatActivity() {
     /** long: 非系列剧不显示系列页；加载完成前按标题季号预判，加载后以“是否还有其它季”为准。 */
     private fun updateRelatedTab() {
         val hinted = SeriesAggregator.seasonNumber(detail?.title.orEmpty()) > 1 || (detail?.seasonIndex ?: 0) > 1
-        val isSeries = if (relatedLoaded) SeriesAggregator.hasOtherSeason(relatedSeasons, detail?.id.orEmpty()) else hinted
+        // long: 请求失败代表关系未知，保留可见入口供重试，不能当作已确认的单季剧。
+        val isSeries = if (relatedLoaded) SeriesAggregator.hasOtherSeason(relatedSeasons, detail?.id.orEmpty()) else hinted || relatedFailed
         tabRelated.visibility = if (isSeries) View.VISIBLE else View.GONE
         if (!isSeries) {
-            tabRelatedIndicator.visibility = View.GONE
             if (showingRelated) showRelated(false)
+            tabRelatedIndicator.visibility = View.GONE
         }
     }
 
@@ -294,6 +298,7 @@ class DetailActivity : AppCompatActivity() {
         } else {
             SectionTabs.apply(tabEpisodes, tabEpisodesIndicator, tabRelated, tabRelatedIndicator)
         }
+        if (tabRelated.isGone) tabRelatedIndicator.visibility = View.GONE
         groupScroll.visibility = if (!show && EpisodeGroups.forIndices(detail?.list.orEmpty().map { it.index }).size > 1) View.VISIBLE else View.GONE
         episodeView.visibility = if (show) View.GONE else View.VISIBLE
         relatedList.visibility = if (show) View.VISIBLE else View.GONE
@@ -332,6 +337,7 @@ class DetailActivity : AppCompatActivity() {
                 relatedLoading = false
                 // long: 接口失败不能缓存成“没有相关剧集”，保留重试入口及真实空结果的区别。
                 relatedLoaded = result.isSuccess
+                relatedFailed = result.isFailure
                 val seasons = result.getOrDefault(emptyList())
                 relatedStatus.isClickable = result.isFailure
                 relatedStatus.isFocusable = result.isFailure
