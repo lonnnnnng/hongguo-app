@@ -100,7 +100,7 @@ Kotlin 报告 `acceptance-1794493161317.json` 的 `ok=true`，测试实际执行
 
 ## 系列多季与上线时间
 
-详情页和播放页在详情加载成功后自动请求官方系列关系（`/reading/bookapi/plan/v/`），直接展示“系列 · 共 N 季”横向卡片，无需先点开“系列”页；单季剧不显示该区域。卡片显示季名、集数或“未上线”，当前季带“当前”标记。
+详情页和播放页在详情加载成功后自动请求官方系列关系（`/reading/bookapi/plan/v/`），但只在“系列”页展示，选集列表上方不再重复显示横向卡片；自动请求保证“系列”页即时可用，也供跨季接续使用。系列页每季一行，显示季名、集数或“未上线”、上线时间，当前季带“当前”标记。
 
 跨季接续沿用同一个播放器：
 
@@ -109,7 +109,7 @@ Kotlin 报告 `acceptance-1794493161317.json` 的 `ok=true`，测试实际执行
 - 下一季尚未上线、第 1 集不可播放或详情加载失败时停在当前季并给出状态提示，不会跳集或错播。
 - 下一季按接口 `season_index` 选择“比当前季大的最小一季”。系列接口经常不返回当前季，不能按列表位置硬接；没有季号时才退回接口同列表的相邻项。
 
-季卡片的“上线时间”取原项目同一字段：网页详情 `https://hongguoduanju.com/detail?series_id=<id>` 的 SSR 数据 `seriesDetail.first_visible_time`（Unix 时间戳，按中国时区转 `yyyy-MM-dd`）。系列接口本身不返回日期。系列加载后按季逐页补取，单个失败只是该季不显示日期；界面按 `MM-DD 上线` / `MM-DD 待上线` 展示，并在每次加载后即时回填。该字段来源确认于上游 `provider_detail_metadata.go` 的 `parseHongguoSortDetail` 与 `provider_sort_metadata.go` 的 `hongguoOnlineDate`。
+系列页的“上线时间”取原项目同一字段：网页详情 `https://hongguoduanju.com/detail?series_id=<id>` 的 SSR 数据 `seriesDetail.first_visible_time`（Unix 时间戳，按中国时区转 `yyyy-MM-dd`）。系列接口本身不返回日期。系列加载后按季逐页补取，单个失败只是该季不显示日期；界面按 `MM-DD 上线` / `MM-DD 待上线` 展示，并在每次加载后即时回填。该字段来源确认于上游 `provider_detail_metadata.go` 的 `parseHongguoSortDetail` 与 `provider_sort_metadata.go` 的 `hongguoOnlineDate`。
 
 ## 播放恢复与预取策略（开发快照）
 

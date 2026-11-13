@@ -170,12 +170,6 @@
                     android:textSize="12sp"
                     android:visibility="gone" />
 
-                <com.duanju.player.SeasonStrip
-                    android:id="@+id/detail_season_strip"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:visibility="gone" />
-
                 <!-- 选集 / 系列 -->
                 <LinearLayout
                     android:layout_width="match_parent"

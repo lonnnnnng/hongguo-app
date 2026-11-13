@@ -158,12 +158,6 @@
         android:orientation="vertical"
         android:paddingTop="4dp">
 
-        <com.duanju.player.SeasonStrip
-            android:id="@+id/player_season_strip"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:visibility="gone" />
-
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"

@@ -83,7 +83,6 @@ class PlayerActivity : AppCompatActivity() {
     private lateinit var relatedList: RecyclerView
     private lateinit var relatedStatus: TextView
     private lateinit var relatedAdapter: RelatedAdapter
-    private lateinit var seasonStrip: SeasonStrip
     private lateinit var episodeList: RecyclerView
     private var relatedSeasons = emptyList<SeriesAggregator.Season>()
     private var relatedLoaded = false
@@ -455,8 +454,6 @@ class PlayerActivity : AppCompatActivity() {
         relatedAdapter = RelatedAdapter(dramaId.substringAfter(':')) { season -> openSeason(season) }
         relatedList.layoutManager = androidx.recyclerview.widget.LinearLayoutManager(this)
         relatedList.adapter = relatedAdapter
-        seasonStrip = findViewById(R.id.player_season_strip)
-        seasonStrip.onPick = ::openSeason
         tabEpisodes.setOnClickListener { showRelated(false) }
         tabRelated.setOnClickListener { showRelated(true) }
 
@@ -1428,7 +1425,6 @@ class PlayerActivity : AppCompatActivity() {
             .putExtra("episodes", episodes).putExtra("startEpisode", 1)
         topBar.setTitle(title)
         relatedAdapter.submit(relatedSeasons, season.id)
-        seasonStrip.submit(relatedSeasons, season.id)
         renderGroups(1)
         groupScroll.visibility = if (!showingRelated && episodes > EpisodeGroups.SIZE) View.VISIBLE else View.GONE
         play(1, 0L)
@@ -1498,7 +1494,6 @@ class PlayerActivity : AppCompatActivity() {
         relatedStatus.isClickable = false
         relatedStatus.visibility = if (showingRelated) View.VISIBLE else View.GONE
         relatedList.visibility = View.GONE
-        seasonStrip.loading()
         relatedThread = Thread {
             val result = runCatching {
                 cancellation.check()
@@ -1516,10 +1511,7 @@ class PlayerActivity : AppCompatActivity() {
                 relatedStatus.isClickable = result.isFailure
                 relatedStatus.isFocusable = result.isFailure
                 relatedAdapter.submit(seasons)
-                if (result.isSuccess) {
-                    seasonStrip.submit(seasons, id)
-                    enrichDates(seasons)
-                } else seasonStrip.showError { loadRelated() }
+                if (result.isSuccess) enrichDates(seasons)
                 relatedStatus.text = if (result.isFailure) "加载失败，点击重试" else "未找到相关剧集"
                 // long: 在途结果可以缓存，但不能抢回用户已离开的相关 Tab。
                 relatedStatus.visibility = if (showingRelated && seasons.isEmpty()) View.VISIBLE else View.GONE
@@ -1556,7 +1548,6 @@ class PlayerActivity : AppCompatActivity() {
             relatedSeasons = relatedSeasons.toMutableList().also { it[index] = it[index].copy(onlineDate = date) }
             val current = dramaId.substringAfter(':')
             relatedAdapter.submit(relatedSeasons, current)
-            seasonStrip.submit(relatedSeasons, current)
         }
     }
 

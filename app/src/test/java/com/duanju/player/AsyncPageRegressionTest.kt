@@ -81,7 +81,7 @@ class AsyncPageRegressionTest {
         } finally { controller.pause().stop().destroy() }
     }
 
-    @Test fun relatedFailureKeepsSeriesRetryInsteadOfCachingEmpty() {
+    @Test fun relatedFailureKeepsRetryInsteadOfCachingEmpty() {
         val intent = Intent(RuntimeEnvironment.getApplication(), DetailActivity::class.java)
             .putExtra("dramaId", "series").putExtra("title", "示例剧")
         val controller = Robolectric.buildActivity(DetailActivity::class.java, intent)
@@ -108,16 +108,16 @@ class AsyncPageRegressionTest {
             finishQueuedWork(activity)
             // long: 系列在详情加载完成后自动请求，无需先点开“系列”页。
             awaitRelated()
-            val status = activity.findViewById<android.widget.TextView>(R.id.season_strip_status)
-            assertEquals(View.VISIBLE, status.visibility)
-            assertEquals("系列加载失败，点击重试", status.text.toString())
-            status.performClick()
+            val status = activity.findViewById<android.widget.TextView>(R.id.detail_related_status)
+            // long: 系列只在“系列”页展示，未切到该页时失败提示不抢占选集列表。
+            assertEquals(View.GONE, status.visibility)
+            activity.findViewById<View>(R.id.detail_tab_related).performClick()
             awaitRelated()
             assertEquals(2, requests)
             assertEquals(View.GONE, status.visibility)
-            val strip = activity.findViewById<View>(R.id.detail_season_strip)
-            assertEquals(View.VISIBLE, strip.visibility)
-            assertEquals(2, activity.findViewById<RecyclerView>(R.id.season_strip_list).adapter!!.itemCount)
+            val related = activity.findViewById<RecyclerView>(R.id.detail_related)
+            assertEquals(View.VISIBLE, related.visibility)
+            assertEquals(2, related.adapter!!.itemCount)
         } finally { controller.pause().stop().destroy() }
     }
 

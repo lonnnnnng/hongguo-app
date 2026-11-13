@@ -53,7 +53,6 @@ class DetailActivity : AppCompatActivity() {
     private lateinit var relatedList: RecyclerView
     private lateinit var relatedStatus: TextView
     private lateinit var relatedAdapter: RelatedAdapter
-    private lateinit var seasonStrip: SeasonStrip
     private var relatedLoaded = false
     private var relatedLoading = false
     private var relatedGeneration = 0L
@@ -129,8 +128,6 @@ class DetailActivity : AppCompatActivity() {
         relatedAdapter = RelatedAdapter(seriesId) { season -> openSeason(season) }
         relatedList.layoutManager = androidx.recyclerview.widget.LinearLayoutManager(this)
         relatedList.adapter = relatedAdapter
-        seasonStrip = findViewById(R.id.detail_season_strip)
-        seasonStrip.onPick = ::openSeason
         tabEpisodes.setOnClickListener { showRelated(false) }
         tabRelated.setOnClickListener { showRelated(true) }
 
@@ -310,7 +307,6 @@ class DetailActivity : AppCompatActivity() {
         val generation = ++relatedGeneration
         relatedCancellation.cancel()
         val cancellation = TaskCancellation().also { relatedCancellation = it }
-        seasonStrip.loading()
         relatedStatus.text = "加载中…"
         relatedStatus.isClickable = false
         relatedStatus.visibility = if (showingRelated) View.VISIBLE else View.GONE
@@ -328,10 +324,7 @@ class DetailActivity : AppCompatActivity() {
                 relatedStatus.isFocusable = result.isFailure
                 relatedSeasons = seasons
                 relatedAdapter.submit(seasons)
-                if (result.isSuccess) {
-                    seasonStrip.submit(seasons, seriesId)
-                    enrichDates(seasons)
-                } else seasonStrip.showError { loadRelated() }
+                if (result.isSuccess) enrichDates(seasons)
                 // long: 回复只更新数据，是否显示仍服从用户当前选择的 Tab。
                 relatedStatus.visibility = if (showingRelated && seasons.isEmpty()) View.VISIBLE else View.GONE
                 if (seasons.isEmpty()) relatedStatus.text = if (result.isFailure) "加载失败，点击重试" else "未找到相关剧集"
@@ -359,7 +352,6 @@ class DetailActivity : AppCompatActivity() {
             if (index < 0 || relatedSeasons[index].onlineDate != null) return@runOnUiThread
             relatedSeasons = relatedSeasons.toMutableList().also { it[index] = it[index].copy(onlineDate = date) }
             relatedAdapter.submit(relatedSeasons, seriesId)
-            seasonStrip.submit(relatedSeasons, seriesId)
         }
     }
 

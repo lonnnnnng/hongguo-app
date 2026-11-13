@@ -13,7 +13,4 @@
     <string name="setting_auto_next">自动连播下一集</string>
     <string name="setting_prefetch_next">预加载下一集</string>
     <string name="series_title">系列</string>
-    <string name="series_count">系列 · 共 %1$d 季 · 左右滑动</string>
-    <string name="series_loading">正在加载系列…</string>
-    <string name="series_retry">系列加载失败，点击重试</string>
 </resources>
