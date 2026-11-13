@@ -102,7 +102,8 @@ class PlaybackRecoveryRegressionTest {
             finish(host.get())
             assertFalse(file.exists()); assertEquals(2, preparations)
             host.get().handlePlaybackError(PlaybackException("remote", null, PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED))
-            finish(host.get()); assertEquals(2, preparations)
+            // long: 缓存已作废后再次容器错误，会再自动重新取流一次，之后才落到错误页。
+            finish(host.get()); assertEquals(3, preparations)
         } finally { host.pause().stop().destroy() }
     }
     @Test fun decoderFailureRepreparesSameEpisodeOnceAtSavedPositionAndKeepsCache() {

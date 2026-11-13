@@ -111,6 +111,19 @@ Kotlin 报告 `acceptance-1794493161317.json` 的 `ok=true`，测试实际执行
 
 季卡片的“上线时间”取原项目同一字段：网页详情 `https://hongguoduanju.com/detail?series_id=<id>` 的 SSR 数据 `seriesDetail.first_visible_time`（Unix 时间戳，按中国时区转 `yyyy-MM-dd`）。系列接口本身不返回日期。系列加载后按季逐页补取，单个失败只是该季不显示日期；界面按 `MM-DD 上线` / `MM-DD 待上线` 展示，并在每次加载后即时回填。该字段来源确认于上游 `provider_detail_metadata.go` 的 `parseHongguoSortDetail` 与 `provider_sort_metadata.go` 的 `hongguoOnlineDate`。
 
+## 播放恢复与预取策略（开发快照）
+
+参考上游 `playback_session.dart`、`playback_recovery.dart`、`playback_preloader.dart` 和
+`provider_hongguo_app.go`，本版补充以下机制（正常路径已真机验证，故障注入待补测）：
+
+- 备用线路：播放模型已返回同清晰度的多个地址时，网络/容器类错误先轮换备用地址（直到该清晰度的备用地址用完），失败后再重新请求一次播放模型，仍失败才显示错误页；解码失败不换线路。
+- 卡顿看门狗：前台、已出首帧且持续播放时，播放位置 20 秒没有前进即按“换线路 → 重新取流 → 错误页”恢复。
+- 提前结束保护：播放器 `STATE_ENDED` 时若距真实片尾仍超过 2 秒，按失败恢复，不直接进入下一集。
+- 预取时机：当前集起播 2 秒且已缓冲 5 秒以上才预取下一集，避免零时刻与首帧争抢带宽；不设片尾窗口，预取尽早完成以保障连播；失败后的冷却重试不受该门槛限制。
+- 注册冷却：设备注册被服务端明确拒绝（4xx/业务错误/结构错误）后 10 分钟内不再重复注册；5xx 与网络错误不冷却，允许立即重试。
+
+上述规则由 `PlaybackWatchdogTest`、`GuoAppDevicesTest` 和播放恢复回归覆盖；真机已验证预取时机、连播命中与系列日期，线路失效/断网等故障注入仍待补测。
+
 ## 仍有边界
 
 - 上线时间按季请求网页详情；季数多时首次补齐需要数秒，失败季只隐藏日期，不代表接口判定未上线。

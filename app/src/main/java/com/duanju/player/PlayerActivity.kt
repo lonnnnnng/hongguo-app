@@ -2,6 +2,7 @@ package com.duanju.player
 
 import android.content.pm.ActivityInfo
 import android.os.Bundle
+import android.os.SystemClock
 import android.os.Handler
 import android.os.Looper
 import android.view.View
@@ -44,6 +45,7 @@ import com.duanju.player.playback.CurrentEpisodeCache
 import com.duanju.player.playback.MediaBackgroundGate
 import com.duanju.player.playback.SeriesCatalog
 import com.duanju.player.playback.CachedPlaybackRecovery
+import com.duanju.player.playback.PlaybackWatchdog
 import java.io.File
 import java.io.Closeable
 import java.util.concurrent.Executors
@@ -134,6 +136,15 @@ class PlayerActivity : AppCompatActivity() {
         { ids, task, onDate -> NewApiClient.seasonOnlineDates(ids, task, onDate) }
     private val cacheRecoveryAttempts = HashSet<Int>()
     private val decoderRecoveryAttempts = HashSet<Int>()
+    // long: 在线阻塞或端点异常时先换备用线路，再考虑整集重建；本集内尝试次数有上限。
+    private val stallWatchdog = PlaybackWatchdog()
+    private val refreshRecoveries = HashSet<Int>()
+    private var activePlan: NewApiClient.Playback? = null
+    private var activeUrl: String? = null
+    private val usedMediaUrls = HashSet<String>()
+    private var lastRequestedEpisode = -1
+    @Volatile private var pendingMediaRetry: MediaRetry? = null
+    private data class MediaRetry(val plan: NewApiClient.Playback, val url: String)
     private var playingIdentity: VideoCache.Identity? = null
     private var relatedCancellation = TaskCancellation()
     private var foreground = false
@@ -275,8 +286,16 @@ class PlayerActivity : AppCompatActivity() {
                     Player.STATE_ENDED -> {
                         if (BuildConfig.DEBUG) android.util.Log.d("PlaybackTrace", "ended episode=$selectedEpisode")
                         val generation = playGeneration
+                        val endedEpisode = selectedEpisode
+                        val position = player.currentPosition
+                        val duration = player.duration
                         main.post {
-                            if (generation == playGeneration && foreground && playback.playingEpisode == selectedEpisode) onEpisodeEnded()
+                            if (generation != playGeneration || endedEpisode != selectedEpisode || !foreground ||
+                                playback.playingEpisode != selectedEpisode) return@post
+                            // long: 解码/容器异常会让播放器提前 ENDED；离真实片尾超过 2 秒时按失败恢复，不能直接跳下一集。
+                            if (duration > 0L && position < duration - 2000L) {
+                                recoverEarlyCompletion(endedEpisode, position, duration)
+                            } else onEpisodeEnded()
                         }
                     }
                 }
@@ -558,7 +577,67 @@ class PlayerActivity : AppCompatActivity() {
                 return
             }
         }
+        // long: 解码失败换线路无意义，只有网络/容器类错误才尝试备用地址和重新取流。
+        if (error.errorCode != PlaybackException.ERROR_CODE_DECODING_FAILED) {
+            if (tryAlternative("player_error code=${error.errorCode}")) return
+            if (refreshMediaPlan("player_error code=${error.errorCode}")) return
+        }
         showPlaybackError("播放错误：${error.message}")
+    }
+
+    /** long: 在线线路异常时先切同一清晰度的备用地址，直到备用地址用完；本地缓存不参与线路轮换。 */
+    private fun tryAlternative(reason: String): Boolean {
+        if (playingFile != null || !foreground || isFinishing || isDestroyed || failureMessage != null) return false
+        val plan = activePlan ?: return false
+        val current = activeUrl
+        val next = plan.alternatives.firstOrNull { it != current && it !in usedMediaUrls } ?: return false
+        usedMediaUrls += next
+        val position = if (pendingSeekMs > 0) pendingSeekMs else player.currentPosition.coerceAtLeast(0)
+        android.util.Log.w("PlaybackRecovery", "event=alternative episode=$selectedEpisode reason=$reason try=${usedMediaUrls.size}")
+        pendingMediaRetry = MediaRetry(plan, next)
+        val resume = player.playWhenReady && resumeWhenForeground
+        play(selectedEpisode, position)
+        resumeWhenForeground = resume
+        player.playWhenReady = resume
+        return true
+    }
+
+    /** long: 提前结束按失败处理；先换线路，再重新取流一次，避免把异常片尾当作正常连播。 */
+    private fun recoverEarlyCompletion(episode: Int, positionMs: Long, durationMs: Long) {
+        android.util.Log.w("PlaybackRecovery",
+            "event=early_completion episode=$episode positionMs=$positionMs durationMs=$durationMs")
+        if (tryAlternative("early_completion")) return
+        if (refreshMediaPlan("early_completion")) return
+        showPlaybackError("视频提前结束，请重试本集")
+    }
+
+    /** long: 放弃旧线路与旧签名地址，重新请求播放模型一次；每集最多一次，避免无界重试。 */
+    private fun refreshMediaPlan(reason: String): Boolean {
+        if (playingFile != null || !foreground || isFinishing || isDestroyed || failureMessage != null) return false
+        if (!refreshRecoveries.add(selectedEpisode)) return false
+        val position = if (pendingSeekMs > 0) pendingSeekMs else player.currentPosition.coerceAtLeast(0)
+        android.util.Log.w("PlaybackRecovery", "event=refresh_plan episode=$selectedEpisode reason=$reason")
+        pendingMediaRetry = null
+        activePlan = null
+        activeUrl = null
+        usedMediaUrls.clear()
+        val resume = player.playWhenReady && resumeWhenForeground
+        play(selectedEpisode, position)
+        resumeWhenForeground = resume
+        player.playWhenReady = resume
+        return true
+    }
+
+    /** long: 前台播放 20 秒没有位置进展视为卡住；先换线路，再重建一次，最后落到可重试错误页。 */
+    private fun checkPlaybackStall() {
+        if (!::player.isInitialized) return
+        val active = foreground && stageReady && failureMessage == null && !waitingForPrefetch
+        val playing = player.playWhenReady && player.playbackState != Player.STATE_IDLE
+        if (!stallWatchdog.stalled(player.currentPosition, playing, active, SystemClock.elapsedRealtime())) return
+        stallWatchdog.reset()
+        if (tryAlternative("position_stalled_20s")) return
+        if (refreshMediaPlan("position_stalled_20s")) return
+        showPlaybackError("播放卡住，自动恢复未成功")
     }
 
     /** 选集按 30 集分组；切换剧集时自动跳到所在分组。 */
@@ -811,6 +890,16 @@ class PlayerActivity : AppCompatActivity() {
 
     private fun play(episode: Int, startMs: Long) {
         if (episode !in 1..episodes) return
+        if (episode != lastRequestedEpisode) {
+            // long: 换集才清空备用线路与恢复预算；同集恢复沿用本集已尝试的线路，回到旧集则重新计数。
+            lastRequestedEpisode = episode
+            pendingMediaRetry = null
+            activePlan = null
+            activeUrl = null
+            usedMediaUrls.clear()
+            refreshRecoveries.clear()
+        }
+        stallWatchdog.reset()
         cancelSeasonAdvance()
         completedGeneration = null
         continuationNote = null
@@ -917,8 +1006,12 @@ class PlayerActivity : AppCompatActivity() {
         val dir = VideoCache.dir(this)
         val outFile = File(dir, "${seriesId}_$episode.mp4")
         val cacheHit = VideoCache.isComplete(outFile)
+        val retry = pendingMediaRetry
+        if (retry != null) pendingMediaRetry = null
         var chapters: List<DirectClient.SeriesEpisode>? = null
         var quality = com.duanju.player.core.CacheMeta.get(this, outFile)?.first ?: 0
+        var media: NewApiClient.Playback? = retry?.plan
+        var streamUrl: String? = retry?.url
         var remote: NativeRemoteVideo? = null
         var nativeMedia: LibrempegMedia? = null
         var episodeCache: CurrentEpisodeCache? = null
@@ -926,33 +1019,38 @@ class PlayerActivity : AppCompatActivity() {
         try {
             if (!cacheHit) {
                 postPlayback(episode, generation, cancellation) {
-                    stageNote = "解析播放地址…"
+                    stageNote = if (retry != null) "切换备用线路…" else "解析播放地址…"
                     renderStatus()
                 }
-                val (deviceId, installId) = DirectClient.identity(this)
-                chapters = requestCatalog.get().list
-                cancellation.check()
-                val videoId = NewApiClient.episodeVideoId(chapters, episode)
-                val media = NewApiClient.playback(seriesId, videoId, deviceId = deviceId,
-                    installId = installId, cancellation = cancellation)
-                quality = media.quality
+                if (media == null) {
+                    val (deviceId, installId) = DirectClient.identity(this)
+                    chapters = requestCatalog.get().list
+                    cancellation.check()
+                    val videoId = NewApiClient.episodeVideoId(chapters, episode)
+                    media = NewApiClient.playback(seriesId, videoId, deviceId = deviceId,
+                        installId = installId, cancellation = cancellation)
+                }
+                val plan = media ?: throw java.io.IOException("播放模型缺失")
+                streamUrl = retry?.url ?: plan.url
+                quality = plan.quality
+                val url = streamUrl
                 if (BuildConfig.LIBREMPEG_MEDIA) {
                     val trust = MediaTrustRoots.snapshot(this).absolutePath
-                    val cache = CurrentEpisodeCache.create(this, outFile, media.url,
-                        if (media.encrypted) media.spadeA else null, trust, quality) { file ->
+                    val cache = CurrentEpisodeCache.create(this, outFile, url,
+                        if (plan.encrypted) plan.spadeA else null, trust, quality) { file ->
                         postPlayback(episode, generation, cancellation) {
                             playingBytes = file.length()
                             renderStatus()
                         }
                     }
                     episodeCache = cache
-                    val session = LibrempegMedia(media.url, if (media.encrypted) media.spadeA else null,
+                    val session = LibrempegMedia(url, if (plan.encrypted) plan.spadeA else null,
                         trust, cache?.range)
                     nativeMedia = session
                     val registration = cancellation.onCancel { session.close(); cache?.close() }
                     closeSession = Closeable { registration.close(); session.close(); cache?.close() }
                 } else {
-                    val session = NativeRemoteVideo(media.url, if (media.encrypted) media.spadeA else null)
+                    val session = NativeRemoteVideo(url, if (plan.encrypted) plan.spadeA else null)
                     remote = session
                     val registration = cancellation.onCancel { session.close() }
                     closeSession = Closeable { registration.close(); session.close() }
@@ -975,6 +1073,10 @@ class PlayerActivity : AppCompatActivity() {
                 waitingForPrefetch = false
                 updateMediaPriority()
                 if (chapters != null) currentChapters = chapters
+                // long: 记录本集实际使用的线路，异常时只在本集候选之间轮换，不跨集复用。
+                activePlan = media
+                activeUrl = streamUrl
+                streamUrl?.let { usedMediaUrls += it }
                 mediaQuality = quality
                 playingBytes = sizeBytes
                 playingFile = if (cacheHit) outFile else null
@@ -1014,11 +1116,23 @@ class PlayerActivity : AppCompatActivity() {
         }
     }
 
+    /** long: 起播两秒且已缓冲 5 秒余量后才预取，避免零时刻与首帧争抢带宽；不再限制片尾窗口。 */
+    private fun prefetchEligible(): Boolean {
+        if (!stageReady || !foreground || !::player.isInitialized) return false
+        if (player.duration <= 0L) return false
+        val position = player.currentPosition
+        if (position < 2000L) return false
+        return player.bufferedPosition - position >= 5000L
+    }
+
     /** long: 预取任务独立持有取消信号，迟到的结果不能覆盖另一集的预取状态。 */
     private fun startPrefetch(episode: Int, knownChapters: List<DirectClient.SeriesEpisode>? = null, retryRound: Int = 0) {
         val next = episode + 1
         if (!foreground || !AppSettings.prefetchNext(this) || next > episodes || prefetchTarget == next ||
             (prefetchReadyEpisode == next && VideoCache.isComplete(episodeCacheFile(next)))) return
+        // long: 首帧就抢带宽会让当前集起播变慢；起播两秒且缓冲有余量后再预取。
+        // 冷却后的显式重试不受门槛限制，避免暂停/回前台时把重试静默丢掉。
+        if (retryRound == 0 && !prefetchEligible()) return
         cancelPrefetch()
         val cancellation = TaskCancellation()
         prefetchCancellation = cancellation
@@ -1555,6 +1669,8 @@ class PlayerActivity : AppCompatActivity() {
     private val ticker = object : Runnable {
         override fun run() {
             updateMediaPriority()
+            checkPlaybackStall()
+            startGatedPrefetch()
             if (currentCache != null) {
                 renderStatus()
                 // long: 原始稀疏文件及转封装临时文件也参与容量统计，保护仍在使用的文件并淘汰旧缓存。
@@ -1569,6 +1685,14 @@ class PlayerActivity : AppCompatActivity() {
             }
             main.postDelayed(this, 1000)
         }
+    }
+
+    /** long: 门槛满足后由轮询补启动预取；失败重试仍走原有冷却，不在这里抢跑。 */
+    private fun startGatedPrefetch() {
+        if (prefetchTarget > 0 || prefetchRetryRunnable != null) return
+        val next = selectedEpisode + 1
+        if (next > episodes || prefetchReadyEpisode == next || prefetchFailedEpisode == next) return
+        if (prefetchEligible()) startPrefetch(selectedEpisode, currentChapters)
     }
 
     /** long: 首帧前、缓冲或后台时让下载退让；恢复至少五秒缓冲后才继续，避免门槛附近反复抢占。 */

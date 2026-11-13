@@ -26,9 +26,9 @@ Debug 输出为 `app/build/outputs/apk/debug/app-debug.apk`。Release 输出为 
 ## 当前发布方式
 
 - 发布到私有 `hongguo-app` 仓库，包含正式签名 APK、对应源码归档与 SHA-256 清单。
-- 版本 `0.1.45` / versionCode `31`，保持 `com.duanju.player` 和原正式签名；本次变更与验收边界见 [release-v0.1.45.md](release-v0.1.45.md)。
+- 版本 `0.1.46` / versionCode `32`，保持 `com.duanju.player` 和原正式签名；本次变更与验收边界见 [release-v0.1.46.md](release-v0.1.46.md)。
 - 当前版本使用本机注册身份，APK 校验拒绝旧 `assets/native-api-profile.json`；源码中的历史测试 profile 保留研究用途。此前发布版本的内置行为以对应发布记录为准。
-- 常规发布前运行单测、Debug Lint、Debug/Release 构建，并核对签名证书。v0.1.45 在提交前完成单测、Lint 与 Debug 构建，并在 Redmi 真机验证系列卡片、上线时间与跨季接续；正式包由发布工具复核签名、提交和源码资产一致性。
+- 常规发布前运行单测、Debug Lint、Debug/Release 构建，并核对签名证书。v0.1.46 在提交前完成单测、Lint 与 Debug 构建，并在 POCO 真机验证预取时机、连播命中与系列卡片；正式包由发布工具复核签名、提交和源码资产一致性。
 - 对应源码归档还包含 `vendor/librempeg/` 的固定版本源码及独立 Git 元数据，可直接执行 `python3 tools/native/build_bvc2.py --source vendor/librempeg` 重建。源码包中的 `SOURCE_BUILD.md` 记录构建与安装步骤。
 - v0.1.41 原生媒体迁移增加 `vendor/mbedtls-3.6.7.tar.bz2` 和 `tools/native/patches/` 的对应源码交付项；发布归档不得遗漏这两项。原生构建脚本验证 TLS 归档摘要并在隔离副本应用补丁。
 
