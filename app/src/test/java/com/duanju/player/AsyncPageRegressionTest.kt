@@ -122,6 +122,52 @@ class AsyncPageRegressionTest {
     }
 
     @Test
+    fun singleSeasonKeepsRelatedTabHidden() {
+        val intent = Intent(RuntimeEnvironment.getApplication(), DetailActivity::class.java)
+            .putExtra("dramaId", "road").putExtra("title", "归路")
+        val controller = Robolectric.buildActivity(DetailActivity::class.java, intent)
+        val activity = controller.get()
+        activity.loadDetail = { DirectClient.SeriesDetail("road", "归路", null, 78, 0, 1, "", emptyList(), "",
+            listOf(DirectClient.SeriesEpisode(1, "vid", 60, false))) }
+        activity.loadSeasonDates = { _, _, _ -> }
+        activity.loadSeasons = { _ ->
+            listOf(SeriesAggregator.Season("road", "归路", "归路", 1, 78, "短剧", true, null))
+        }
+        try {
+            controller.setup()
+            finishQueuedWork(activity)
+            awaitRelated(activity)
+            // long: 接口只回当前季且标题无季号，说明不是系列剧，系列 Tab 必须隐藏。
+            assertEquals(View.GONE, activity.findViewById<View>(R.id.detail_tab_related).visibility)
+            assertEquals(View.GONE, activity.findViewById<View>(R.id.detail_tab_related_indicator).visibility)
+            assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.detail_tab_episodes).visibility)
+        } finally { controller.pause().stop().destroy() }
+    }
+
+    @Test
+    fun multiSeasonKeepsRelatedTabVisible() {
+        val intent = Intent(RuntimeEnvironment.getApplication(), DetailActivity::class.java)
+            .putExtra("dramaId", "series").putExtra("title", "示例剧第一季")
+        val controller = Robolectric.buildActivity(DetailActivity::class.java, intent)
+        val activity = controller.get()
+        activity.loadDetail = { DirectClient.SeriesDetail("series", "示例剧第一季", null, 1, 0, 1, "", emptyList(), "",
+            listOf(DirectClient.SeriesEpisode(1, "vid", 60, false))) }
+        activity.loadSeasonDates = { _, _, _ -> }
+        activity.loadSeasons = { _ ->
+            listOf(SeriesAggregator.Season("series", "示例剧第一季", "示例剧", 1, 1, "短剧", true, null),
+                SeriesAggregator.Season("second", "示例剧第二季", "示例剧", 2, 2, "短剧", true, null))
+        }
+        try {
+            controller.setup()
+            finishQueuedWork(activity)
+            awaitRelated(activity)
+            assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.detail_tab_related).visibility)
+            activity.findViewById<View>(R.id.detail_tab_related).performClick()
+            assertEquals(2, activity.findViewById<RecyclerView>(R.id.detail_related).adapter!!.itemCount)
+        } finally { controller.pause().stop().destroy() }
+    }
+
+    @Test
     fun emptyCoverClearsImageWhenRelatedHolderIsReused() {
         val controller = Robolectric.buildActivity(SearchActivity::class.java).setup()
         try {
@@ -263,6 +309,12 @@ class AsyncPageRegressionTest {
         adapter.setFooter(false)
         assertEquals(1, adapter.itemCount)
         assertEquals(listOf("insert:1:1", "remove:1:1"), events)
+    }
+
+    private fun awaitRelated(activity: DetailActivity) {
+        (DetailActivity::class.java.getDeclaredField("relatedThread").apply { isAccessible = true }.get(activity) as Thread?)
+            ?.join(2000)
+        shadowOf(Looper.getMainLooper()).idle()
     }
 
     private fun finishQueuedWork(activity: Any) {

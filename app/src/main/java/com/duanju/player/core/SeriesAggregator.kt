@@ -57,6 +57,9 @@ object SeriesAggregator {
         return seasons.getOrNull(position + 1)?.takeIf { it.inSeriesOrder }
     }
 
+    /** 接口只回当前季说明不是系列剧；有其它季才显示系列页。 */
+    fun hasOtherSeason(seasons: List<Season>, currentId: String): Boolean = seasons.any { it.id != currentId }
+
     /** 剥离「第X季」后缀；没有后缀时返回原标题（基础季）。 */
     fun baseTitle(title: String): String =
         title.replace(SEASON_SUFFIX, "").replace(TRAILING_PUNCT, "").trim()

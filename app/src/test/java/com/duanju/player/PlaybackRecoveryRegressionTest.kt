@@ -74,6 +74,26 @@ class PlaybackRecoveryRegressionTest {
             .apply { isAccessible = true }.invoke(activity, episode, 0L)
         finish(activity)
     }
+    @Test fun singleSeasonHidesRelatedTabOnPlayer() {
+        val host = Robolectric.buildActivity(PlayerActivity::class.java,
+            Intent(RuntimeEnvironment.getApplication(), PlayerActivity::class.java)
+                .putExtra("dramaId", "1").putExtra("title", "归路").putExtra("episodes", 20)).apply {
+            get().mediaBackgroundGate = MediaBackgroundGate {}
+            get().loadSeries = { _, _ -> detail(20) }
+            get().loadSeasons = { _, _, _ -> listOf(com.duanju.player.core.SeriesAggregator.Season("1", "归路", "归路", 1, 20, "", true, null)) }
+            get().loadSeasonDates = { _, _, _ -> }
+            get().prepareEpisode = { _, _, _, _ -> }
+        }
+        try {
+            host.setup()
+            finish(host.get())
+            awaitRelated(host.get())
+            // long: 接口只回当前季，播放页不显示系列 Tab，选集 Tab 保持可见。
+            assertEquals(View.GONE, host.get().findViewById<View>(R.id.tab_related).visibility)
+            assertEquals(View.VISIBLE, host.get().findViewById<View>(R.id.tab_episodes).visibility)
+        } finally { host.pause().stop().destroy() }
+    }
+
     @Test fun preparationFailureRestoresGateAndCachedPlayerStillControlsBackgroundPolicy() {
         val values = mutableListOf<Boolean>()
         val host = player()

@@ -17,6 +17,7 @@ import androidx.recyclerview.widget.RecyclerView
 import androidx.annotation.OptIn
 import androidx.media3.common.util.UnstableApi
 import com.duanju.player.core.DirectClient
+import com.duanju.player.core.SeriesAggregator
 import com.duanju.player.core.TaskCancellation
 import com.duanju.player.core.nativeapi.NewApiClient
 import java.util.concurrent.Executors
@@ -177,6 +178,7 @@ class DetailActivity : AppCompatActivity() {
         relatedLoading = false
         relatedGeneration++
         loadRelated()
+        updateRelatedTab()
 
         BitmapLoader.load(data.cover, cover)
 
@@ -273,6 +275,17 @@ class DetailActivity : AppCompatActivity() {
         introToggle.text = if (introExpanded) "收起" else "展开"
     }
 
+    /** long: 非系列剧不显示系列页；加载完成前按标题季号预判，加载后以“是否还有其它季”为准。 */
+    private fun updateRelatedTab() {
+        val hinted = SeriesAggregator.seasonNumber(detail?.title.orEmpty()) > 1 || (detail?.seasonIndex ?: 0) > 1
+        val isSeries = if (relatedLoaded) SeriesAggregator.hasOtherSeason(relatedSeasons, detail?.id.orEmpty()) else hinted
+        tabRelated.visibility = if (isSeries) View.VISIBLE else View.GONE
+        if (!isSeries) {
+            tabRelatedIndicator.visibility = View.GONE
+            if (showingRelated) showRelated(false)
+        }
+    }
+
     /** long: 完整系列列表与选集切换共用已自动加载的结果。 */
     private fun showRelated(show: Boolean) {
         showingRelated = show
@@ -329,6 +342,7 @@ class DetailActivity : AppCompatActivity() {
                 relatedStatus.visibility = if (showingRelated && seasons.isEmpty()) View.VISIBLE else View.GONE
                 if (seasons.isEmpty()) relatedStatus.text = if (result.isFailure) "加载失败，点击重试" else "未找到相关剧集"
                 relatedList.visibility = if (showingRelated && seasons.isNotEmpty()) View.VISIBLE else View.GONE
+                updateRelatedTab()
             }
         }.also { it.start() }
     }

@@ -25,6 +25,14 @@ class SeriesAggregatorTest {
         assertEquals(15, SeriesAggregator.seasonNumber("聚宝仙盆第15季"))
     }
 
+    @Test
+    fun onlyCurrentSeasonMeansNotASeries() {
+        val single = listOf(season("1", 1))
+        assertEquals(false, SeriesAggregator.hasOtherSeason(single, "1"))
+        val multi = listOf(season("1", 1), season("2", 2))
+        assertEquals(true, SeriesAggregator.hasOtherSeason(multi, "1"))
+    }
+
     private fun season(id: String, index: Int? = null, order: Boolean = true, playable: Boolean = true) =
         SeriesAggregator.Season(id, "第${index ?: id}季", "剧", index ?: 1, 100, "", playable, null, order, null, index)
 

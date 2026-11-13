@@ -456,6 +456,7 @@ class PlayerActivity : AppCompatActivity() {
         relatedList.adapter = relatedAdapter
         tabEpisodes.setOnClickListener { showRelated(false) }
         tabRelated.setOnClickListener { showRelated(true) }
+        updateRelatedTab()
 
         episodeList = findViewById(R.id.episode_list)
         val list = episodeList
@@ -545,6 +546,7 @@ class PlayerActivity : AppCompatActivity() {
             updateEpisodeButtons()
             saveProgress()
         }
+        updateRelatedTab()
         if (stageReady && foreground) startPrefetch(selectedEpisode, currentChapters)
     }
 
@@ -1425,6 +1427,7 @@ class PlayerActivity : AppCompatActivity() {
             .putExtra("episodes", episodes).putExtra("startEpisode", 1)
         topBar.setTitle(title)
         relatedAdapter.submit(relatedSeasons, season.id)
+        updateRelatedTab()
         renderGroups(1)
         groupScroll.visibility = if (!showingRelated && episodes > EpisodeGroups.SIZE) View.VISIBLE else View.GONE
         play(1, 0L)
@@ -1452,6 +1455,17 @@ class PlayerActivity : AppCompatActivity() {
         ms <= 0L -> "-"
         ms < 1000L -> "${ms}ms"
         else -> String.format(java.util.Locale.US, "%.1fs", ms / 1000.0)
+    }
+
+    /** long: 非系列剧不显示系列页；加载完成前按标题季号预判，加载后以“是否还有其它季”为准。 */
+    private fun updateRelatedTab() {
+        val hinted = SeriesAggregator.seasonNumber(currentDetail?.title ?: title) > 1 || (currentDetail?.seasonIndex ?: 0) > 1
+        val isSeries = if (relatedLoaded) SeriesAggregator.hasOtherSeason(relatedSeasons, dramaId.substringAfter(':')) else hinted
+        tabRelated.visibility = if (isSeries) View.VISIBLE else View.GONE
+        if (!isSeries) {
+            tabRelatedIndicator.visibility = View.GONE
+            if (showingRelated) showRelated(false)
+        }
     }
 
     /** long: 系列入口复用进入播放页时已自动加载的明确关联关系。 */
