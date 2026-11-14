@@ -19,6 +19,8 @@ CERT = "660d706e5c983117554f75a3a540cab5abb905c5f740876314575c754a6a28f6"
 REVISION = "e375cbb14fc3ba0ce86703465b441b891270d599"
 TLS_SHA = "a7e8bcbec0e6f761b4af24f25677626b35f762f68eef79c08677a363212d11f6"
 LIBRARY = "libs/bvc2/arm64-v8a/libhongguo_bvc2.so"
+LIBRARIES = {"arm64-v8a": (LIBRARY, "build-manifest.json"),
+             "armeabi-v7a": ("libs/bvc2/armeabi-v7a/libhongguo_bvc2.so", "build-manifest-armeabi-v7a.json")}
 
 
 def require(condition, message):
@@ -55,17 +57,22 @@ def version(root):
 
 
 def check_native(root):
-    manifest = json.loads((root / "libs/bvc2/build-manifest.json").read_text())
+    manifests = {abi: check_native_abi(root, abi, library, name) for abi, (library, name) in LIBRARIES.items()}
+    return manifests["arm64-v8a"]
+
+
+def check_native_abi(root, abi, library, name):
+    manifest = json.loads((root / "libs/bvc2" / name).read_text())
     require((manifest["revision"], manifest["tlsVersion"], manifest["tlsArchiveSha256"],
              manifest["ndk"], manifest["abi"], manifest["api"], manifest["binary"]) ==
-            (REVISION, "3.6.7", TLS_SHA, "28.2.13676358", "arm64-v8a", 24, LIBRARY), "原生依赖固定版本不符")
+            (REVISION, "3.6.7", TLS_SHA, "28.2.13676358", abi, 24, library), "原生依赖固定版本不符")
     require("--disable-agpl" in manifest["configure"] and "--enable-agpl" not in manifest["configure"], "原生许可开关异常")
     patches = sorted((root / "tools/native/patches").glob("librempeg-*.patch"))
     files = [p for p in (root / "app/src/main/cpp").iterdir() if p.is_file()] + patches
     files += [root / "tools/native" / name for name in ("build_bvc2.py", "build_media_probe.py", "build_tls.py")]
     require({str(p.relative_to(root)): sha(p) for p in files} == manifest["sourceSha256"], "原生源码文件集合或摘要不符，请重建原生库")
     require(hashlib.sha256(b"".join(p.read_bytes() for p in patches)).hexdigest() == manifest["patchSha256"], "原生补丁摘要不符")
-    require(sha(root / LIBRARY) == manifest["sha256"], "原生库摘要不符")
+    require(sha(root / library) == manifest["sha256"], f"原生库摘要不符：{abi}")
     return manifest
 
 
@@ -90,11 +97,12 @@ def check_apk(apk, source, commit):
     with zipfile.ZipFile(apk) as archive:
         entries = archive.namelist()
         require(len(entries) == len(set(entries)), "APK 存在重复条目")
-        require([p for p in entries if p.startswith("lib/") and p.endswith(".so")] ==
-                ["lib/arm64-v8a/libhongguo_bvc2.so"], "APK 原生库/ABI 集合不符")
+        require(sorted(p for p in entries if p.startswith("lib/") and p.endswith(".so")) ==
+                sorted(f"lib/{abi}/libhongguo_bvc2.so" for abi in LIBRARIES), "APK 原生库/ABI 集合不符")
         require("assets/native-api-profile.json" not in entries, "APK 不应携带旧共享设备身份")
-        require(hashlib.sha256(archive.read("lib/arm64-v8a/libhongguo_bvc2.so")).hexdigest() == sha(source / LIBRARY),
-                "APK 与源码不匹配：原生媒体库")
+        for abi, (library, _) in LIBRARIES.items():
+            require(hashlib.sha256(archive.read(f"lib/{abi}/libhongguo_bvc2.so")).hexdigest() == sha(source / library),
+                    f"APK 与源码不匹配：{abi} 原生媒体库")
         revisions = re.findall(r'revision: "([0-9a-f]{40})"', archive.read("META-INF/version-control-info.textproto").decode())
         require(revisions == [commit], "APK 的 Git 提交已过期，请重新构建")
 

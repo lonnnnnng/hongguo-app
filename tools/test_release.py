@@ -45,7 +45,7 @@ class ReleaseValidationTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             for relative, data in [("app/build.gradle.kts", b'versionName = "1.2.3"\nversionCode = 4'),
-                                   (release.LIBRARY, b"native")]:
+                                   *[(library, b"native") for library, _ in release.LIBRARIES.values()]]:
                 path = root / relative
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_bytes(data)
@@ -53,7 +53,8 @@ class ReleaseValidationTest(unittest.TestCase):
             commit = "a" * 40
             def write(revision=commit, profile=None):
                 with zipfile.ZipFile(apk, "w") as archive:
-                    archive.writestr("lib/arm64-v8a/libhongguo_bvc2.so", b"native")
+                    for abi in release.LIBRARIES:
+                        archive.writestr(f"lib/{abi}/libhongguo_bvc2.so", b"native")
                     if profile is not None:
                         archive.writestr("assets/native-api-profile.json", profile)
                     archive.writestr("META-INF/version-control-info.textproto", f'revision: "{revision}"')

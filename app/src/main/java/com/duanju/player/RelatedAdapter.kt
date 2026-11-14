@@ -57,6 +57,7 @@ class RelatedAdapter(
         holder.badge.visibility = if (current) View.VISIBLE else View.GONE
         holder.badge.text = "当前"
         holder.itemView.setOnClickListener { onPick(season) }
+        TvMode.styleFocusable(holder.itemView)
     }
 
     class Holder(view: View) : RecyclerView.ViewHolder(view) {

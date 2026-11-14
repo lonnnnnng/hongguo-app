@@ -28,7 +28,8 @@ class EpisodeAdapter(
     }
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Holder =
-        Holder(LayoutInflater.from(parent.context).inflate(R.layout.item_episode_number, parent, false))
+        Holder(LayoutInflater.from(parent.context).inflate(
+            if (TvMode.isTelevisionView(parent)) R.layout.item_tv_episode else R.layout.item_episode_number, parent, false))
 
     override fun onBindViewHolder(holder: Holder, position: Int) {
         val episode = numbers[position]
@@ -42,6 +43,7 @@ class EpisodeAdapter(
                 if (selected) R.color.choice_selected_foreground else R.color.app_on_bg)
         )
         holder.itemView.setOnClickListener { onPick(episode) }
+        TvMode.styleFocusable(holder.itemView)
     }
 
     override fun getItemCount(): Int = numbers.size

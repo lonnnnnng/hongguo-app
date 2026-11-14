@@ -24,12 +24,13 @@ v0.1.41 将媒体 HTTPS/Range、CENC 解密及 MP4 转封装接入 librempeg，�
 
 ```sh
 python3 tools/native/build_bvc2.py --source vendor/librempeg --ndk "$ANDROID_HOME/ndk/28.2.13676358"
+python3 tools/native/build_bvc2.py --abi armeabi-v7a --source vendor/librempeg --ndk "$ANDROID_HOME/ndk/28.2.13676358"
 ./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
 ./gradlew :app:lintRelease :app:assembleRelease
 ```
 
 请求环境随 `GuoAppProfile.kt` 维护，设备身份首次联网注册并保存在本机，Gradle 不再打包旧共享 profile。
-原生构建脚本检查 librempeg revision、源码工作树、NDK 版本、AGPL 开关、动态符号和库依赖；构建完成后更新 `libs/bvc2/build-manifest.json`。正常安装 APK 不需要 NDK。
+原生构建脚本检查 librempeg revision、源码工作树、NDK 版本、AGPL 开关、动态符号和库依赖；分别构建后更新 `libs/bvc2/build-manifest.json` 与 `libs/bvc2/build-manifest-armeabi-v7a.json`。APK 同时包含 ARM64 与 ARMv7 库，正常安装不需要 NDK。
 
 ## 签名和安装
 

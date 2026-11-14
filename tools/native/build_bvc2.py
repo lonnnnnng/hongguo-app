@@ -18,6 +18,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--source", type=Path)
     parser.add_argument("--ndk", type=Path)
+    parser.add_argument("--abi", choices=("arm64-v8a", "armeabi-v7a"), default="arm64-v8a")
     options = parser.parse_args()
     base = ROOT / "app/build/bvc2-native"
     base.mkdir(parents=True, exist_ok=True)
@@ -32,7 +33,7 @@ def main():
     if actual != REVISION or subprocess.check_output(["git", "-C", str(source), "status", "--porcelain"], text=True).strip():
         raise SystemExit("BVC2 source must be the pinned, unmodified revision")
     # long: 生产库和离线原型共用固定来源、TLS 与补丁，避免验证一套源码却打包另一套。
-    command = ["python3", str(ROOT / "tools/native/build_media_probe.py"), "--source", str(source), "--library"]
+    command = ["python3", str(ROOT / "tools/native/build_media_probe.py"), "--source", str(source), "--library", "--abi", options.abi]
     if options.ndk:
         command += ["--ndk", str(options.ndk)]
     subprocess.run(command, check=True)

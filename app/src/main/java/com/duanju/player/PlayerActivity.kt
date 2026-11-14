@@ -7,6 +7,7 @@ import android.os.Handler
 import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
+import android.view.KeyEvent
 import android.view.WindowManager
 import android.widget.ImageButton
 import androidx.appcompat.widget.AppCompatButton
@@ -113,6 +114,9 @@ class PlayerActivity : AppCompatActivity() {
     private var currentSpeed = 1f
     private var muted = false
     private var fullscreen = false
+    private var television = false
+    private var televisionPanel = false
+    private var televisionControls = false
     /** 播放代次：每次切集递增，旧集的异步回调据此丢弃。 */
     private val playGeneration get() = playback.generation
     private var playCancellation: TaskCancellation? = null
@@ -233,7 +237,10 @@ class PlayerActivity : AppCompatActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        television = TvMode.enabled(this, intent)
+        if (television) delegate.localNightMode = androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_YES
         super.onCreate(savedInstanceState)
+        if (television) requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         dramaId = intent.getStringExtra("dramaId") ?: ""
         title = intent.getStringExtra("title") ?: "短剧"
@@ -259,7 +266,7 @@ class PlayerActivity : AppCompatActivity() {
         pendingSeekMs = if (selectedEpisode == savedEpisode) savedPosition else 0L
         currentSpeed = AppSettings.speed(this)
 
-        setContentView(R.layout.activity_player)
+        setContentView(if (television) R.layout.activity_tv_player else R.layout.activity_player)
 
         player = ExoPlayer.Builder(this, com.duanju.player.playback.HongguoRenderersFactory(this)).build()
         diagnostics = PlaybackDiagnostics(player) {
@@ -404,7 +411,11 @@ class PlayerActivity : AppCompatActivity() {
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 // long: 全屏是一层播放状态，系统返回先退出全屏，避免直接丢失当前播放页面。
-                if (fullscreen) toggleFullscreen() else finish()
+                if (television) {
+                    if (televisionPanel) showTelevisionPanel(false)
+                    else if (playerView.isControllerFullyVisible) { televisionControls = false; playerView.hideController() }
+                    else finish()
+                } else if (fullscreen) toggleFullscreen() else finish()
             }
         })
         topBar = findViewById<TopBar>(R.id.player_top_bar).apply {
@@ -469,9 +480,13 @@ class PlayerActivity : AppCompatActivity() {
         list.layoutManager = GridLayoutManager(this, EpisodeGroups.columns(resources.configuration.screenWidthDp, resources.configuration.fontScale))
         groupsBox = findViewById(R.id.episode_groups)
         groupScroll = findViewById(R.id.group_scroll)
-        episodeAdapter = EpisodeAdapter { episode -> play(episode, 0L) }
+        episodeAdapter = EpisodeAdapter { episode ->
+            if (television) showTelevisionPanel(false)
+            play(episode, 0L)
+        }
         list.adapter = episodeAdapter
         renderGroups(selectedEpisode)
+        if (television) configureTelevisionPlayer()
         startPositionTicker()
         root.post { applyVideoAspect() }
 
@@ -662,7 +677,9 @@ class PlayerActivity : AppCompatActivity() {
         ranges.forEach { range ->
             val chip = layoutInflater.inflate(R.layout.item_group_chip, groupsBox, false) as TextView
             chip.text = EpisodeGroups.label(range)
+            if (television) { chip.textSize = 18f; chip.setPadding(dp(12), dp(8), dp(12), dp(8)) }
             chip.setOnClickListener { selectGroup(range, selectedEpisode) }
+            TvMode.styleFocusable(chip)
             groupsBox.addView(chip)
         }
         selectGroup(EpisodeGroups.groupOf(selected, episodes) ?: ranges.first(), selected)
@@ -782,6 +799,13 @@ class PlayerActivity : AppCompatActivity() {
      */
     private fun applyVideoAspect() {
         if (!::videoContainer.isInitialized) return
+        if (television && ::episodePanel.isInitialized) {
+            val current = videoContainer.layoutParams as? android.widget.LinearLayout.LayoutParams
+            if (current?.width != 0 || current.height != ViewGroup.LayoutParams.MATCH_PARENT || current.weight != 1f) {
+                videoContainer.layoutParams = android.widget.LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
+            }
+            return
+        }
         val metrics = resources.displayMetrics
         val params = videoContainer.layoutParams
         val paramsHeight = if (fullscreen) {
@@ -812,6 +836,7 @@ class PlayerActivity : AppCompatActivity() {
     }
 
     private fun toggleFullscreen() {
+        if (television) { showTelevisionPanel(!televisionPanel); return }
         fullscreen = !fullscreen
         topBar.visibility = if (fullscreen) View.GONE else View.VISIBLE
         header.visibility = if (fullscreen) View.GONE else View.VISIBLE
@@ -863,6 +888,7 @@ class PlayerActivity : AppCompatActivity() {
     }
 
     private fun syncFullscreenOrientation() {
+        if (television) return
         val orientation = if (isLandscapeVideo()) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
         if (requestedOrientation != orientation) requestedOrientation = orientation
     }
@@ -889,6 +915,75 @@ class PlayerActivity : AppCompatActivity() {
         if (::fullscreenTitle.isInitialized) {
             fullscreenTitle.text = "$title - 第${selectedEpisode}集"
         }
+    }
+
+    /** long: 电视复用播放会话，布局独立为全屏视频和可收起侧栏，避免复制媒体状态机。 */
+    private fun configureTelevisionPlayer() {
+        fullscreen = true
+        topBar.visibility = View.GONE
+        fullscreenTopBar.visibility = View.GONE
+        statusView.textSize = 16f
+        episodeList.layoutManager = GridLayoutManager(this, 4)
+        listOf(tabEpisodes, tabRelated, relatedStatus, findViewById<View>(R.id.auto_next)).forEach { TvMode.styleFocusable(it) }
+        listOf(R.id.custom_prev, R.id.custom_next, R.id.custom_rewind, R.id.custom_forward,
+            R.id.custom_speed, R.id.custom_mute, R.id.custom_fullscreen, androidx.media3.ui.R.id.exo_play_pause).forEach { id ->
+            playerView.findViewById<View>(id)?.let { TvMode.styleFocusable(it) }
+        }
+        playerView.controllerShowTimeoutMs = 8000
+        fullscreenButton.contentDescription = "选集与系列（菜单键）"
+        fullscreenButton.setImageResource(R.drawable.ic_tv_episodes)
+        playerView.isFocusable = true
+        playerView.requestFocus()
+    }
+
+    private fun showTelevisionPanel(show: Boolean) {
+        televisionPanel = show
+        televisionControls = false
+        episodePanel.visibility = if (show) View.VISIBLE else View.GONE
+        if (show) {
+            playerView.hideController()
+            if (showingRelated && tabRelated.visibility == View.VISIBLE) tabRelated.requestFocus() else tabEpisodes.requestFocus()
+        } else {
+            playerView.showController()
+            playerView.requestFocus()
+        }
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (television && ::playerView.isInitialized && event.keyCode == KeyEvent.KEYCODE_MENU) {
+            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) showTelevisionPanel(!televisionPanel)
+            return true
+        }
+        if (television && ::playerView.isInitialized && !televisionPanel && playbackError.visibility != View.VISIBLE) {
+            if (!playerView.isControllerFullyVisible) televisionControls = false
+            val direct = !televisionControls || event.keyCode in listOf(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,
+                KeyEvent.KEYCODE_MEDIA_PLAY, KeyEvent.KEYCODE_MEDIA_PAUSE, KeyEvent.KEYCODE_MEDIA_NEXT, KeyEvent.KEYCODE_MEDIA_PREVIOUS)
+            if (direct && event.keyCode in listOf(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER,
+                    KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_UP,
+                    KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_MEDIA_PLAY, KeyEvent.KEYCODE_MEDIA_PAUSE,
+                    KeyEvent.KEYCODE_MEDIA_NEXT, KeyEvent.KEYCODE_MEDIA_PREVIOUS)) {
+                if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                    when (event.keyCode) {
+                        KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> if (player.playWhenReady) player.pause() else player.play()
+                        KeyEvent.KEYCODE_MEDIA_PLAY -> player.play()
+                        KeyEvent.KEYCODE_MEDIA_PAUSE -> player.pause()
+                        KeyEvent.KEYCODE_DPAD_LEFT -> player.seekTo((player.currentPosition - 15000).coerceAtLeast(0))
+                        KeyEvent.KEYCODE_DPAD_RIGHT -> player.seekTo((player.currentPosition + 15000).coerceAtMost(player.duration.takeIf { it > 0 } ?: Long.MAX_VALUE))
+                        KeyEvent.KEYCODE_DPAD_DOWN -> showTelevisionPanel(true)
+                        KeyEvent.KEYCODE_DPAD_UP -> {
+                            televisionControls = true
+                            playerView.showController()
+                            playerView.findViewById<View>(androidx.media3.ui.R.id.exo_play_pause)?.requestFocus()
+                        }
+                        KeyEvent.KEYCODE_MEDIA_NEXT -> if (selectedEpisode < episodes) play(selectedEpisode + 1, 0)
+                        KeyEvent.KEYCODE_MEDIA_PREVIOUS -> if (selectedEpisode > 1) play(selectedEpisode - 1, 0)
+                    }
+                    if (!televisionPanel) { fullscreenTopBar.visibility = View.VISIBLE; playerView.showController() }
+                }
+                return true
+            }
+        }
+        return super.dispatchKeyEvent(event)
     }
 
 
@@ -994,6 +1089,7 @@ class PlayerActivity : AppCompatActivity() {
         mediaLease?.close()
         mediaLease = null
         playbackError.visibility = View.VISIBLE
+        if (television) findViewById<View>(R.id.playback_retry).requestFocus()
         renderStatus()
     }
 
@@ -1583,6 +1679,7 @@ class PlayerActivity : AppCompatActivity() {
             android.widget.Toast.makeText(this, "该季还未上线", android.widget.Toast.LENGTH_SHORT).show()
             return
         }
+        if (television) showTelevisionPanel(false)
         switchSeason(season, automatic = false)
     }
 

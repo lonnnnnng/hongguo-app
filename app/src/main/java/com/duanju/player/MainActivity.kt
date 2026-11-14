@@ -18,6 +18,11 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (TvMode.isTelevision(this)) {
+            startActivity(android.content.Intent(this, TvActivity::class.java))
+            finish()
+            return
+        }
         setContentView(R.layout.activity_main)
         navItems = mapOf(
             "ranking" to NavEntry(findViewById(R.id.nav_item_ranking), R.id.nav_icon_ranking, R.id.nav_label_ranking),

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<merge xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto">
+    <View android:id="@id/exo_controls_background" android:layout_width="0dp" android:layout_height="0dp" />
+    <LinearLayout android:id="@id/exo_bottom_bar" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_gravity="bottom"
+        android:orientation="vertical" android:padding="24dp" android:background="#DD101018">
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="确认：播放 / 暂停　左右：快退 / 快进15秒　下 / 菜单：选集　上：更多操作" android:textColor="#FFFFFF" android:textSize="18sp" />
+        <LinearLayout android:layout_width="match_parent" android:layout_height="48dp" android:orientation="horizontal" android:gravity="center_vertical">
+            <TextView android:id="@id/exo_position" android:layout_width="72dp" android:layout_height="wrap_content" android:textColor="#FFFFFF" android:textSize="18sp" />
+            <androidx.media3.ui.DefaultTimeBar android:id="@id/exo_progress" android:layout_width="0dp" android:layout_height="48dp" android:layout_weight="1" android:focusable="false" app:bar_gravity="center" />
+            <TextView android:id="@id/exo_duration" android:layout_width="72dp" android:layout_height="wrap_content" android:gravity="end" android:textColor="#FFFFFF" android:textSize="18sp" />
+        </LinearLayout>
+        <LinearLayout android:id="@id/exo_basic_controls" android:layout_width="match_parent" android:layout_height="64dp" android:orientation="horizontal" android:gravity="center">
+            <ImageButton android:id="@+id/custom_prev" android:layout_width="64dp" android:layout_height="56dp" android:layout_marginHorizontal="8dp" android:background="@drawable/bg_tv_focus" android:src="@drawable/ic_skip_previous" android:contentDescription="上一集" android:padding="14dp" />
+            <ImageButton android:id="@id/exo_play_pause" android:layout_width="80dp" android:layout_height="56dp" android:layout_marginHorizontal="8dp" android:background="@drawable/bg_tv_focus" android:contentDescription="播放或暂停" android:padding="14dp" />
+            <ImageButton android:id="@+id/custom_next" android:layout_width="64dp" android:layout_height="56dp" android:layout_marginHorizontal="8dp" android:background="@drawable/bg_tv_focus" android:src="@drawable/ic_skip_next" android:contentDescription="下一集" android:padding="14dp" />
+            <androidx.appcompat.widget.AppCompatButton android:id="@+id/custom_speed" android:layout_width="88dp" android:layout_height="56dp" android:layout_marginHorizontal="8dp" android:background="@drawable/bg_tv_focus" android:text="1×" android:textSize="20sp" android:textColor="#FFFFFF" />
+            <ImageButton android:id="@+id/custom_mute" android:layout_width="64dp" android:layout_height="56dp" android:layout_marginHorizontal="8dp" android:background="@drawable/bg_tv_focus" android:src="@drawable/ic_volume_on" android:contentDescription="静音" android:padding="14dp" />
+            <ImageButton android:id="@+id/custom_fullscreen" android:layout_width="64dp" android:layout_height="56dp" android:layout_marginHorizontal="8dp" android:background="@drawable/bg_tv_focus" android:src="@drawable/ic_fullscreen_enter" android:contentDescription="选集与系列" android:padding="14dp" />
+        </LinearLayout>
+    </LinearLayout>
+</merge>

@@ -12,7 +12,7 @@ SHA256 = "a7e8bcbec0e6f761b4af24f25677626b35f762f68eef79c08677a363212d11f6"
 URL = f"https://github.com/Mbed-TLS/mbedtls/releases/download/mbedtls-{VERSION}/mbedtls-{VERSION}.tar.bz2"
 
 
-def build_tls(base: Path, toolchain=None):
+def build_tls(base: Path, toolchain=None, abi="arm64-v8a"):
     base.mkdir(parents=True, exist_ok=True)
     archive = base / f"mbedtls-{VERSION}.tar.bz2"
     bundled = Path(__file__).resolve().parents[2] / "vendor" / archive.name
@@ -27,13 +27,13 @@ def build_tls(base: Path, toolchain=None):
     if not source.exists():
         with tarfile.open(archive) as content:
             content.extractall(base, filter="data")
-    work = base / ("android-arm64" if toolchain else "host")
+    work = base / (f"android-{abi}" if toolchain else "host")
     install = work / "install"
     flags = ["cmake", "-S", str(source), "-B", str(work), "-DCMAKE_BUILD_TYPE=Release",
              "-DENABLE_PROGRAMS=OFF", "-DENABLE_TESTING=OFF", "-DUSE_SHARED_MBEDTLS_LIBRARY=OFF",
              "-DCMAKE_POSITION_INDEPENDENT_CODE=ON", f"-DCMAKE_INSTALL_PREFIX={install}"]
     if toolchain:
-        flags += [f"-DCMAKE_TOOLCHAIN_FILE={toolchain}", "-DANDROID_ABI=arm64-v8a", "-DANDROID_PLATFORM=android-24"]
+        flags += [f"-DCMAKE_TOOLCHAIN_FILE={toolchain}", f"-DANDROID_ABI={abi}", "-DANDROID_PLATFORM=android-24"]
     with (base / (work.name + ".log")).open("w") as log:
         for command in (flags, ["cmake", "--build", str(work), "--parallel", "8"], ["cmake", "--install", str(work)]):
             subprocess.run(command, stdout=log, stderr=subprocess.STDOUT, check=True)

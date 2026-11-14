@@ -11,18 +11,19 @@ plugins {
 // long: 请求环境随源码维护；设备身份首次联网注册并保存在本机，不再打包共享 profile。
 
 val verifyBvc2Library = tasks.register("verifyBvc2Library") {
-    val manifest = rootProject.file("libs/bvc2/build-manifest.json")
-    val library = rootProject.file("libs/bvc2/arm64-v8a/libhongguo_bvc2.so")
+    val manifests = listOf("build-manifest.json", "build-manifest-armeabi-v7a.json").map { rootProject.file("libs/bvc2/$it") }
+    val libraries = listOf("arm64-v8a", "armeabi-v7a").map { rootProject.file("libs/bvc2/$it/libhongguo_bvc2.so") }
     val bridge = rootProject.file("app/src/main/cpp/bvc2_jni.cpp")
     val surface = rootProject.file("app/src/main/cpp/bvc2_surface.h")
-    inputs.files(manifest, library, bridge, surface)
+    inputs.files(manifests + libraries + listOf(bridge, surface))
     inputs.files(rootProject.fileTree("app/src/main/cpp"), rootProject.fileTree("tools/native") {
         include("*.py", "patches/*.patch")
     })
     doLast {
-        val expected = JsonSlurper().parse(manifest) as Map<*, *>
         fun hash(file: File) = MessageDigest.getInstance("SHA-256")
             .digest(file.readBytes()).joinToString("") { "%02x".format(it) }
+        manifests.zip(libraries).forEach { (manifest, library) ->
+        val expected = JsonSlurper().parse(manifest) as Map<*, *>
         // long: 修改 JNI 后必须重建对应二进制，防止源码与随包解码器发生漂移。
         check(hash(library) == expected["sha256"] && hash(bridge) == expected["jniSha256"] && hash(surface) == expected["surfaceSha256"]) {
             "ByteVC2 产物与源码不匹配，请运行 python3 tools/native/build_bvc2.py"
@@ -30,6 +31,7 @@ val verifyBvc2Library = tasks.register("verifyBvc2Library") {
         val sourceHashes = expected["sourceSha256"] as? Map<*, *> ?: error("原生媒体库缺少源码清单，请重建")
         sourceHashes.forEach { (path, digest) ->
             check(hash(rootProject.file(path.toString())) == digest) { "原生媒体源码已变化：$path，请重建媒体库" }
+        }
         }
     }
 }
@@ -59,8 +61,8 @@ android {
         applicationId = "com.duanju.player"
         minSdk = 24
         targetSdk = 34
-        versionCode = 35
-        versionName = "0.1.49"
+        versionCode = 36
+        versionName = "0.1.50"
         // long: 迁移验收期间保留编译时对照入口，默认走原生媒体链路，避免静默失败回退掩盖问题。
         buildConfigField("boolean", "LIBREMPEG_MEDIA", providers.gradleProperty("hongguoNativeMedia").orElse("true").get())
     }
