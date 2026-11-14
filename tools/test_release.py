@@ -51,22 +51,28 @@ class ReleaseValidationTest(unittest.TestCase):
                 path.write_bytes(data)
             apk = root / "test.apk"
             commit = "a" * 40
-            def write(revision=commit, profile=None):
+            def write(abi="arm64-v8a", revision=commit, profile=None, abis=None):
                 with zipfile.ZipFile(apk, "w") as archive:
-                    for abi in release.LIBRARIES:
-                        archive.writestr(f"lib/{abi}/libhongguo_bvc2.so", b"native")
+                    for name in abis or [abi]:
+                        archive.writestr(f"lib/{name}/libhongguo_bvc2.so", b"native")
                     if profile is not None:
                         archive.writestr("assets/native-api-profile.json", profile)
                     archive.writestr("META-INF/version-control-info.textproto", f'revision: "{revision}"')
-            def responses(cert=release.CERT):
+            def responses(cert=release.CERT, abi="arm64-v8a"):
                 return [f"Signer #1 certificate SHA-256 digest: {cert}".encode(),
-                        b"package: name='com.duanju.player' versionCode='4' versionName='1.2.3'"]
-            write()
-            with patch.object(release, "sdk_tool", return_value="fixture"), patch.object(release, "run", side_effect=responses()):
+                        f"package: name='com.duanju.player' versionCode='4' versionName='1.2.3' native-code: '{abi}'".encode()]
+            for abi in release.LIBRARIES:
+                with self.subTest(abi=abi):
+                    write(abi)
+                    with patch.object(release, "sdk_tool", return_value="fixture"), patch.object(release, "run", side_effect=responses(abi=abi)):
+                        release.check_apk(apk, root, commit)
+            # long: 双包发布后每个 APK 只能带一个 ABI，混装库会让发布校验失去意义。
+            write(abis=list(release.LIBRARIES))
+            with self.assertRaisesRegex(ValueError, "只能包含一个"):
                 release.check_apk(apk, root, commit)
             for cert, revision, profile, message in [("b" * 64, commit, None, "正式签名"),
                      (release.CERT, "b" * 40, None, "已过期"), (release.CERT, commit, b"old identity", "共享设备身份")]:
-                write(revision, profile)
+                write(revision=revision, profile=profile)
                 with patch.object(release, "sdk_tool", return_value="fixture"), patch.object(release, "run", side_effect=responses(cert)):
                     with self.assertRaisesRegex(ValueError, message):
                         release.check_apk(apk, root, commit)
@@ -74,7 +80,8 @@ class ReleaseValidationTest(unittest.TestCase):
     def test_asset_checksum_rejects_duplicate_missing_and_tampered_entries(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            names = ["hongguo-app-v1-android.apk", "hongguo-app-v1-source.tar.gz", "GPL-3.0-only.txt"]
+            names = [f"hongguo-app-v1-{abi}.apk" for abi in release.LIBRARIES] + [
+                "hongguo-app-v1-source.tar.gz", "GPL-3.0-only.txt"]
             for name in names:
                 (root / name).write_bytes(b"fixture")
             lines = [f"{release.sha(root / n)}  {n}\n" for n in names]

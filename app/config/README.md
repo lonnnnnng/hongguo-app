@@ -10,4 +10,4 @@
 该文件保留供旧签名实验和历史验收对照，不再作为当前客户端有效性的依据。历史 ts/_rticket
 与签名不能用于重放。后续研究仍须区分精确输入与单项参数猜测。
 
-仓库保持私有。当前方案见 [guoapp 迁移记录](../../docs/guoapp-migration.md)；旧版本行为见 [历史迁移记录](../../docs/new-api-migration.md)。
+仓库保持私有。当前方案见 [guoapp 迁移记录](../../docs/guoapp-migration.md) 与 [接口与签名](../../docs/api.md)，参考实现为 [Xanerix/guoapp](https://github.com/Xanerix/guoapp)。

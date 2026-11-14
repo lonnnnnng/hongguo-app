@@ -26,7 +26,7 @@ Range 解密和 Media3 DataSource 代码基于 `hongguo-docs` 中声明的 GPL-3
 不依赖外部签名服务。设备身份首次联网注册并保存在本机，不再打包
 `app/config/native-api-profile.json`；该文件仅保留历史研究用途。
 不归档请求签名、Cookie、动态媒体地址或内容密钥。当前身份和验收边界见
-[guoapp 迁移记录](docs/guoapp-migration.md)，旧基线见 [历史记录](docs/new-api-migration.md)。
+[guoapp 迁移记录](docs/guoapp-migration.md)。
 
 `org.bouncycastle:bcprov-jdk18on:1.79` 按其上游许可随 Gradle 依赖使用，用于
 SM3 摘要实现。

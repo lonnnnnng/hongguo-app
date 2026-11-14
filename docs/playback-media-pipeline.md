@@ -1,11 +1,10 @@
 # 播放媒体链路与组件职责
 
 - 作者：long。
-- 更新：2026-11-10，北京时间。
-- 源码版本：v0.1.40 / versionCode 26。
-- v0.1.39 APK 基线提交为 `bc35a90c94b45b933697e6618d8207795350c684`；本文记录 v0.1.40 已发布的 FFmpegKitNext 移除与缓存尺寸探测实现。
+- 更新：2026-11-14，北京时间。
+- 源码版本：v0.1.51 / versionCode 37。
 
-**v0.1.41 迁移提示**：已接入 librempeg 原生网络、CENC 解密、Media3 样本桥及下集转封装，并增加当前集共享分段缓存、后台补洞和播放优先调度；旧链路仅保留编译期对照。下文表格描述 v0.1.40 已发布基线，最新实现和逐项验收状态见 [librempeg 媒体迁移](librempeg-media-migration.md)。缓存改造前已完成 POCO 上 1～102 集手动起播检查；本轮缓存改造的 App 界面和自动切集仍需单独验收，不能引用旧版本结果替代。
+**当前状态**：媒体 HTTPS/Range、CENC 解密、MP4 转封装、当前集边播缓存与下集预取全部由 librempeg 原生库承担，HEVC 走系统硬解，ByteVC2 走原生软解；旧 FFmpegKitNext 链路与编译期对照入口已移除。整体结构见 [技术架构](architecture.md)，本文保留组件职责、历史演进与验收证据。
 
 ## 1. 先区分容器、编码、加密和解码
 
@@ -30,7 +29,7 @@
 
 HEVC 是 H.265 的名称；ByteVC1 是接口标签，在已测样本中对应 HEVC，不应把它们机械地统计为两种独立码流。ByteVC2 不能直接等同于标准 H.266/VVC。具体能否硬解还取决于设备、系统 codec 和流参数，不能由这些样本推断所有手机的硬件能力。
 
-第 47/48/49 集原始 MP4 中均发现加密轨道，需解密；接口和客户端也保留明文资源分支，不能假设所有上游资源永远加密。证据见 [故障定位记录](playback-bytevc2-diagnosis.md)。
+第 47/48/49 集原始 MP4 中均发现加密轨道，需解密；接口和客户端也保留明文资源分支，不能假设所有上游资源永远加密。该结论来自 v0.1.39 之前的故障定位记录，原始文档已随历史清理，可在 git 历史中追溯。
 
 ## 2. 主要组件分别负责什么
 
@@ -117,7 +116,7 @@ flowchart TD
 
 FFmpegKitNext 封装 Android 调用 FFmpeg/FFprobe 的接口。完整工具链可以按编译配置解复用、转封装、解码、编码、读取媒体信息，并对支持的加密媒体使用调用方提供的密钥。它不是只能解密，也不会自动知道红果的签名或 `spade_a` 派生规则。
 
-旧版采用 CDN 下载 + `-decryption_key ... -c copy` 输出完整未加密 MP4，随后 Media3 调用设备解码器。预取也复用这个路径。旧版通过接口和参数取得 HEVC，同时跳过 ByteVC2；历史“能缓存、能播”不证明旧库已经解码过 ByteVC2。出处见 [旧项目播放历史复核](duanju-playback-history-review.md)。
+旧版采用 CDN 下载 + `-decryption_key ... -c copy` 输出完整未加密 MP4，随后 Media3 调用设备解码器。预取也复用这个路径。旧版通过接口和参数取得 HEVC，同时跳过 ByteVC2；历史“能缓存、能播”不证明旧库已经解码过 ByteVC2。旧项目复核记录已随历史清理。
 
 v0.1.39 的生产代码只剩 [DirectClient.kt](../app/src/main/java/com/duanju/player/core/DirectClient.kt) 中 `probeSize()` 调用 `FFprobeKit.getMediaInformation()` 取得宽高，供 `playDirect()` 缓存命中和 `probeCachedAspect()` 的布局预设使用；失败返回 null，由后续视频尺寸事件补充。
 
@@ -133,7 +132,7 @@ v0.1.40 已删除 `ffmpeg-kit-next:9.0.2` 依赖、本地 Maven 仓库 AAR/POM �
 
 ### 6.1 本项目打包内容
 
-固定源码为 librempeg `e375cbb14fc3ba0ce86703465b441b891270d599`。当前只向 APK 打包 `libs/bvc2/arm64-v8a/libhongguo_bvc2.so`，API24+、arm64-v8a。
+固定源码为 librempeg `e375cbb14fc3ba0ce86703465b441b891270d599`。自 v0.1.51 起按 ABI 分两个包：`arm64-v8a` 包携带 `libs/bvc2/arm64-v8a/libhongguo_bvc2.so`，`armeabi-v7a` 包携带对应 32 位库，均为 API24+。
 
 - 启用 BVC2/VVC decoder，静态链接 `libavcodec`、`libavutil`、`libswscale` 和本项目 JNI；同时启用 VVC 是固定源码的 ARM 优化依赖，不代表 App 已开放标准 VVC 播放。
 - 禁用网络、`libavformat` 和命令行程序，关闭 AGPL 组件；编译配置保留 avfilter 以满足固定源码依赖，但最终 JNI 链接列表没有 `libavfilter.a`。
@@ -202,7 +201,7 @@ v0.1.40 已用项目 MP4 Extractor 的 `Format` 替换 FFprobe 宽高读取，�
 
 ### 9.1 当前证据
 
-[v0.1.39 发布记录](release-v0.1.39.md) 记录 POCO F2 Pro、Android 16/API36：47 集 Range/HEVC 完整渲染 1682 帧；48→49→50 集缓存 BVC2 自然连播，分别完整渲染 1807、2094、1809 帧且零丢帧，多次软硬解切换成功。这证明所测样本在该设备可用，不替代其它机型、随机 seek、更多媒体布局或逐帧口型同步验收。原始故障及早期 Redmi 诊断为历史记录，不应按旧结论描述修复后的运行状态。
+v0.1.39 发布记录（已并入 [历史发布记录](releases-history.md)）记录 POCO F2 Pro、Android 16/API36：47 集 Range/HEVC 完整渲染 1682 帧；48→49→50 集缓存 BVC2 自然连播，分别完整渲染 1807、2094、1809 帧且零丢帧，多次软硬解切换成功。这证明所测样本在该设备可用，不替代其它机型、随机 seek、更多媒体布局或逐帧口型同步验收。原始故障及早期 Redmi 诊断为历史记录，不应按旧结论描述修复后的运行状态。
 
 v0.1.40 发布构建包含 85 项单测通过、Debug/Release Lint 0 错误和 Debug/Release APK 构建成功。Release APK 从 v0.1.39 的 15,648,140 字节缩小到 6,209,048 字节；依赖图与 APK DEX 均不含 FFmpegKit，BVC2 native 库保持 v0.1.39 基线。真机验收由用户进行，未将模拟器 EGL 表现记为本版本的真机结果。
 

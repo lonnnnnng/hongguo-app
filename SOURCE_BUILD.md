@@ -1,14 +1,8 @@
 # 对应源码构建与安装
 
-v0.1.44 接入 guoapp 的完整签名与本机设备注册方案，保留原生媒体播放管线；变更见 [v0.1.44 发布记录](docs/release-v0.1.44.md)，开发验收见 [guoapp 迁移记录](docs/guoapp-migration.md)。
+本源码包对应 hongguo-app v0.1.51 / versionCode 37 和同名 Release 的两个 APK：`arm64-v8a` 面向手机，`armeabi-v7a` 面向 32 位投影仪/电视盒子。包含本项目的 JNI/Java/Kotlin 层、固定版本完整 librempeg 源码、Mbed TLS 3.6.7 官方源码归档及全部项目补丁。源仓库继续保持私有。
 
-本源码包对应 hongguo-app v0.1.44 / versionCode 30 和同名 Release APK。包含本项目的 JNI/Java/Kotlin 层、固定版本完整 librempeg 源码、Mbed TLS 3.6.7 官方源码归档及全部项目补丁。源仓库继续保持私有。
-
-v0.1.43 修复播放、缓存、选集及榜单分页的六项可靠性问题，增加榜单并发与缓存预算、清晰度回退、正式签名门禁及本地发布校验工具。此版本验收范围见 [发布记录](docs/release-v0.1.43.md)。
-
-v0.1.42 增加完整排行榜首页、题材筛选和搜索分页，丰富剧集信息并统一紧凑按钮；保留 v0.1.41 的原生媒体链路及固定依赖。此版本验收范围见 [发布记录](docs/release-v0.1.42.md)。
-
-v0.1.41 将媒体 HTTPS/Range、CENC 解密及 MP4 转封装接入 librempeg，增加当前集共享分段缓存、后台补洞和播放优先调度。HEVC 仍使用 Android 硬解，ByteVC2 仍使用原生软解；不包含针对模拟器的试验性 EGL 重建，也不再依赖 FFmpegKitNext。验收边界见 [发布记录](docs/release-v0.1.41.md)，当前链路见 [原生媒体迁移](docs/librempeg-media-migration.md)。
+变更与验收见 [v0.1.51 发布记录](docs/release-v0.1.51.md)，历史版本见 [历史发布记录](docs/releases-history.md)，当前接口与架构见 [接口与签名](docs/api.md)、[技术架构](docs/architecture.md)。
 
 原始固定 librempeg 保持不修改，构建时在隔离副本应用 `tools/native/patches/`。`vendor/mbedtls-3.6.7.tar.bz2` 供构建离线读取，并由脚本核对固定 SHA-256。源码归档内 `SOURCE_REVISION.txt` 记录本项目及原生依赖版本。
 

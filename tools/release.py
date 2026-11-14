@@ -21,6 +21,13 @@ TLS_SHA = "a7e8bcbec0e6f761b4af24f25677626b35f762f68eef79c08677a363212d11f6"
 LIBRARY = "libs/bvc2/arm64-v8a/libhongguo_bvc2.so"
 LIBRARIES = {"arm64-v8a": (LIBRARY, "build-manifest.json"),
              "armeabi-v7a": ("libs/bvc2/armeabi-v7a/libhongguo_bvc2.so", "build-manifest-armeabi-v7a.json")}
+# long: 双包发布：手机用 arm64，32 位投影仪/电视盒子用 armeabi-v7a。
+APK_NAMES = {"arm64-v8a": "arm64-v8a", "armeabi-v7a": "armeabi-v7a"}
+
+
+def apk_paths(root):
+    directory = root / "app/build/outputs/apk/release"
+    return {abi: directory / f"app-{abi}-release.apk" for abi in LIBRARIES}
 
 
 def require(condition, message):
@@ -86,7 +93,15 @@ def sdk_tool(name):
     return tool
 
 
+def apk_abi(apk):
+    with zipfile.ZipFile(apk) as archive:
+        abis = sorted({p.split("/")[1] for p in archive.namelist() if p.startswith("lib/") and p.endswith(".so")})
+    require(len(abis) == 1 and abis[0] in LIBRARIES, f"APK 必须且只能包含一个已支持 ABI：{abis}")
+    return abis[0]
+
+
 def check_apk(apk, source, commit):
+    abi = apk_abi(apk)
     output = run([sdk_tool("apksigner"), "verify", "--print-certs", apk]).decode()
     certs = re.findall(r"Signer #\d+ certificate SHA-256 digest: ([0-9a-f]+)", output)
     require(certs == [CERT], "APK 不是既有正式签名身份")
@@ -94,15 +109,16 @@ def check_apk(apk, source, commit):
     name, code = version(source)
     require(f"package: name='com.duanju.player' versionCode='{code}' versionName='{name}'" in badging,
             "APK 包名或版本与源码不符")
+    require(f"native-code: '{abi}'" in badging, f"APK 声明的原生架构与内容不符：{abi}")
     with zipfile.ZipFile(apk) as archive:
         entries = archive.namelist()
         require(len(entries) == len(set(entries)), "APK 存在重复条目")
+        library = LIBRARIES[abi][0]
         require(sorted(p for p in entries if p.startswith("lib/") and p.endswith(".so")) ==
-                sorted(f"lib/{abi}/libhongguo_bvc2.so" for abi in LIBRARIES), "APK 原生库/ABI 集合不符")
+                [f"lib/{abi}/libhongguo_bvc2.so"], "APK 原生库集合不符")
         require("assets/native-api-profile.json" not in entries, "APK 不应携带旧共享设备身份")
-        for abi, (library, _) in LIBRARIES.items():
-            require(hashlib.sha256(archive.read(f"lib/{abi}/libhongguo_bvc2.so")).hexdigest() == sha(source / library),
-                    f"APK 与源码不匹配：{abi} 原生媒体库")
+        require(hashlib.sha256(archive.read(f"lib/{abi}/libhongguo_bvc2.so")).hexdigest() == sha(source / library),
+                f"APK 与源码不匹配：{abi} 原生媒体库")
         revisions = re.findall(r'revision: "([0-9a-f]{40})"', archive.read("META-INF/version-control-info.textproto").decode())
         require(revisions == [commit], "APK 的 Git 提交已过期，请重新构建")
 
@@ -172,11 +188,16 @@ def check_embedded_git(source):
 
 
 def verify_assets(directory):
-    apks = list(directory.glob("hongguo-app-v*-android.apk"))
-    require(len(apks) == 1, "必须有且只有一个正式 APK")
-    stem = apks[0].name.removesuffix("-android.apk")
-    assets = {apks[0].name, stem + "-source.tar.gz", "GPL-3.0-only.txt"}
-    require({p.name for p in directory.iterdir() if p.is_file()} == assets | {"SHA256SUMS"}, "发布文件名单必须恰好包含四项")
+    apks = {}
+    for abi in LIBRARIES:
+        matches = list(directory.glob(f"hongguo-app-v*-{APK_NAMES[abi]}.apk"))
+        require(len(matches) == 1, f"必须有且只有一个 {abi} 正式 APK")
+        apks[abi] = matches[0]
+    stems = {apk.name.removesuffix(f"-{APK_NAMES[abi]}.apk") for abi, apk in apks.items()}
+    require(len(stems) == 1, "两个 APK 的版本名不一致")
+    stem = stems.pop()
+    assets = {apk.name for apk in apks.values()} | {stem + "-source.tar.gz", "GPL-3.0-only.txt"}
+    require({p.name for p in directory.iterdir() if p.is_file()} == assets | {"SHA256SUMS"}, "发布文件名单必须恰好包含五项")
     sums = {}
     for line in (directory / "SHA256SUMS").read_text().splitlines():
         match = re.fullmatch(r"([0-9a-f]{64})  ([^/\\]+)", line)
@@ -203,7 +224,9 @@ def verify_assets(directory):
         require(sha(source / "vendor/mbedtls-3.6.7.tar.bz2") == TLS_SHA, "TLS 源码归档摘要不符")
         require(sha(directory / "GPL-3.0-only.txt") == sha(source / "licenses/GPL-3.0-only.txt"), "许可证与源码不符")
         check_embedded_git(source / "vendor/librempeg")
-        check_apk(apks[0], source, commit)
+        for abi, apk in apks.items():
+            require(apk_abi(apk) == abi, f"APK 架构与文件名不符：{apk.name}")
+            check_apk(apk, source, commit)
     return commit
 
 
@@ -225,8 +248,9 @@ def stage_librempeg(source, target):
 def package(output, librempeg, tls):
     commit = clean_commit()
     manifest = check_native(ROOT)
-    apk = ROOT / "app/build/outputs/apk/release/app-release.apk"
-    check_apk(apk, ROOT, commit)
+    apks = apk_paths(ROOT)
+    for apk in apks.values():
+        check_apk(apk, ROOT, commit)
     require(sha(tls) == TLS_SHA, "Mbed TLS 源码归档摘要不符")
     require(not output.exists(), "输出目录已存在，请指定新目录")
     name, code = version(ROOT)
@@ -243,7 +267,8 @@ def package(output, librempeg, tls):
         prepared.mkdir()
         with tarfile.open(prepared / (stem + "-source.tar.gz"), "w:gz") as archive:
             archive.add(source, arcname=stem)
-        shutil.copyfile(apk, prepared / (stem + "-android.apk"))
+        for abi, apk in apks.items():
+            shutil.copyfile(apk, prepared / f"{stem}-{APK_NAMES[abi]}.apk")
         shutil.copyfile(source / "licenses/GPL-3.0-only.txt", prepared / "GPL-3.0-only.txt")
         (prepared / "SHA256SUMS").write_text("".join(f"{sha(p)}  {p.name}\n" for p in sorted(prepared.iterdir())))
         verify_assets(prepared)
@@ -277,7 +302,8 @@ def main():
                         ":app:assembleDebug", ":app:assembleRelease"], cwd=ROOT, check=True)
         require(clean_commit() == commit, "构建期间源码发生变化")
         check_native(ROOT)
-        check_apk(ROOT / "app/build/outputs/apk/release/app-release.apk", ROOT, commit)
+        for apk in apk_paths(ROOT).values():
+            check_apk(apk, ROOT, commit)
     elif args.command == "package":
         package(args.output.resolve(), args.librempeg_source.resolve(), args.mbedtls_archive.resolve())
     else:

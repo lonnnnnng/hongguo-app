@@ -1,6 +1,8 @@
 # guoapp 请求方案迁移与验收
 
-日期：2026-11-12。作者：long。下列开发验收使用 `0.1.43` / versionCode `29` 的 Debug 包，包名 `com.duanju.player`；这些改动纳入 [v0.1.44 / 30](release-v0.1.44.md) 正式发布。
+参考项目：[Xanerix/guoapp](https://github.com/Xanerix/guoapp)，基线提交 `62fb9d4e778e2f44c6ac64da7368921630b2dc5f`。当前接口文档见 [接口与签名](api.md)，第三方来源与许可见 [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md)。
+
+日期：2026-11-12。作者：long。下列开发验收使用 `0.1.43` / versionCode `29` 的 Debug 包，包名 `com.duanju.player`；这些改动纳入 v0.1.44 / 30 正式发布，见 [历史发布记录](releases-history.md)。
 
 本轮已将公开历史 guoapp 的完整签名、设备注册和 App 取流流程移植到 Kotlin，并完成真实接口验证及 Redmi Note 8 Pro 的画面、缓存与连播验收。播放继续使用本工程的 Media3/librempeg 管线。
 
@@ -130,8 +132,8 @@ Kotlin 报告 `acceptance-1794493161317.json` 的 `ok=true`，测试实际执行
 ## 仍有边界
 
 - 上线时间按季请求网页详情；季数多时首次补齐需要数秒，失败季只隐藏日期，不代表接口判定未上线。
-- `Playback.alternatives` 已保留备用 CDN 地址，播放器尚未消费它们做自动线路切换。
+- `Playback.alternatives` 自 v0.1.46 起已由播放器消费做线路切换，规则见本文「播放恢复与预取策略」一节。
 - Android 使用单份注册身份；没有迁入 Go 推荐续页的主/辅助双身份策略，也没有移植上游全部站源。
 - 真实验收覆盖已列出的剧、页和媒体；未证明每个榜单、题材、剧集和网络环境均可用。
 - 官方安全 SDK、Medusa v5 和其他客户端的深入逆向保留为独立研究，不构成本次已验证请求方案的前置。
-- 上述结果来自开发阶段的 Debug 包。随后按用户要求提升为 v0.1.44 / 30 并直接构建正式签名包，不重跑测试、Lint 或真机验收；发布资产和范围见 [v0.1.44 发布记录](release-v0.1.44.md)。
+- 上述结果来自开发阶段的 Debug 包。随后按用户要求提升为 v0.1.44 / 30 并直接构建正式签名包，不重跑测试、Lint 或真机验收；发布资产和范围见 [历史发布记录](releases-history.md)。

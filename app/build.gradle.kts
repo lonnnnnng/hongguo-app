@@ -61,8 +61,8 @@ android {
         applicationId = "com.duanju.player"
         minSdk = 24
         targetSdk = 34
-        versionCode = 36
-        versionName = "0.1.50"
+        versionCode = 37
+        versionName = "0.1.51"
         // long: 迁移验收期间保留编译时对照入口，默认走原生媒体链路，避免静默失败回退掩盖问题。
         buildConfigField("boolean", "LIBREMPEG_MEDIA", providers.gradleProperty("hongguoNativeMedia").orElse("true").get())
     }
@@ -79,6 +79,17 @@ android {
     packaging {
         jniLibs {
             useLegacyPackaging = true
+        }
+    }
+
+    // long: 手机与投影仪分架构发包：arm64-v8a 给手机，armeabi-v7a 给 32 位投影仪/电视盒子。
+    // 每个 APK 只携带一个 ABI，避免 32 位设备解压无关的 64 位库；包名与签名保持一致。
+    splits {
+        abi {
+            isEnable = true
+            reset()
+            include("arm64-v8a", "armeabi-v7a")
+            isUniversalApk = false
         }
     }
 
@@ -117,7 +128,7 @@ android {
     }
 }
 
-// long: ByteVC2 静态封装所需解码组件，普通构建直接使用固定来源的 arm64 产物。
+// long: ByteVC2 静态封装所需解码组件；两种 ABI 各取对应目录下的固定产物。
 android.sourceSets.getByName("main").jniLibs.srcDir(rootProject.file("libs/bvc2"))
 tasks.configureEach {
     if (name == "preBuild") dependsOn(verifyBvc2Library)

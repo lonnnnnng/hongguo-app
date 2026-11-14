@@ -1,0 +1,80 @@
+# 接口与签名（当前实现）
+
+更新：2026-11-14。对应版本 `0.1.51` / versionCode `37`。本文只描述当前 APK 的运行链路，历史取证与旧配方接口已移除，如需追溯请查看 git 历史。
+
+应用直连上游新版接口，不经过自建服务。所有请求由 `app/src/main/java/com/duanju/player/core/nativeapi/NewApiClient.kt` 统一发出，签名与身份分别由 `GuoAppSigner.kt`、`GuoAppDevices.kt` 提供。
+
+## 参考实现
+
+当前接口路径、请求参数、签名算法、设备注册流程与播放模型解析，主要参考开源项目 [Xanerix/guoapp](https://github.com/Xanerix/guoapp)，基线提交 `62fb9d4e778e2f44c6ac64da7368921630b2dc5f`：
+
+| 本项目文件 | 上游对应文件 | 内容 |
+| --- | --- | --- |
+| `GuoAppSigner.kt` | `provider_hongguo_player_sign.go`、`provider_hongguo_comment_sign.go` | Gorgon/Argus/Ladon 签名、SM3 与填充 |
+| `GuoAppProfile.kt` | `provider_hongguo_app.go` | UA、aid、版本号、设备 query 与注册 body |
+| `GuoAppDevices.kt` | `provider_hongguo_device.go` | 设备注册、身份复用与冷却 |
+| `GuoAppPlayback.kt` | `provider_hongguo_native_media.go` | 播放模型、清晰度、密钥与备用地址 |
+| `NewApiClient.kt` | `provider_hongguo_detail.go`、`provider_hongguo_search.go`、`provider_hongguo_catalog.go` | 详情、搜索、榜单请求流程 |
+
+系列关系与上线时间另参考同一仓库提交 `0f587ed7ca57f0f8c5d7f75485cac5842c180aa5` 及公开站源 `provider_detail_metadata.go`、`provider_sort_metadata.go`。
+
+上游以 GPLv3 发布，本项目改编文件使用 GPL-3.0-only，许可与完整来源见 [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md)。上游变更不代表本项目已验证，调整接口或签名前应先对照该仓库当前实现与本文记录，再补真机验收。
+
+## 端点一览
+
+| 用途 | 方法 | 地址 | 代码入口 |
+| --- | --- | --- | --- |
+| 设备注册 | POST | `https://log.snssdk.com/service/2/device_register/` | `registerDevice()` |
+| 榜单 | GET | `https://api5-normal-sinfonlineb.fqnovel.com/reading/bookapi/bookmall/cell/change/v/` | `rankingPage()` |
+| 搜索 | GET | `https://api5-normal-sinfonlineb.fqnovel.com/reading/bookapi/search/tab/v/` | `searchPage()` |
+| 剧集详情 | POST | `https://api5-normal-sinfonlineb.fqnovel.com/novel/player/video_detail/v1/` | `detail()` |
+| 系列关系 | GET | `https://api5-normal-sinfonlineb.fqnovel.com/reading/bookapi/plan/v/` | `seasons()` |
+| 播放模型 | POST | `https://api5-normal-sinfonlineb.fqnovel.com/novel/player/video_model/v1/` | `playback()` |
+| 兼容播放模型 | POST | `https://api5-normal-sinfonlineb.fqnovel.com/novel/player/multi_video_model/v1/` | `referencePlayback()` |
+| 兼容媒体资源 | GET | `fallback_api` 返回的 `https://vas-lf-x.snssdk.com/video/fplay/...` | `referencePlayback()` |
+| 首页分类流 | POST | `https://api5-normal-sinfonlineb.fqnovel.com/reading/distribution/category/landpage/v/` | `home()`（历史页 `LibraryFragment` 使用） |
+| 网页上线时间 | GET | `https://hongguoduanju.com/detail?series_id=<id>` | `HongguoWeb.releaseDate()` |
+
+榜单、搜索、系列为 GET + query；详情、播放模型、注册为 POST + JSON body。兼容播放模型返回的 `fallback_api` 必须通过 `https://vas-lf-x.snssdk.com/video/fplay/` 且无 userinfo，否则按结构错误拒绝。
+
+## 请求签名
+
+`GuoAppSigner.request()` 的规则：
+
+- 最终 query 由 `GuoAppProfile.device`、`device_id`、`iid` 与业务参数合并后按键排序编码，空格为 `+`，`~` 保留；签名与发送使用同一份编码结果，签名后不再重编码。
+- 每次请求追加 `_rticket=<毫秒时间戳>`，签名头包含 `X-Khronos`、`X-Gorgon`、`X-Argus`、`X-Ladon`、`X-SS-Req-Ticket`，POST 另加 `X-SS-STUB`（body 的 MD5）。
+- 固定 UA 与 aid `8662`、版本 `7.3.5.32` 在 `GuoAppProfile` 中维护，改动需整体验证。
+- 时间戳取 `now/1000` 的 32 位无符号值；nonce 为 11 字节随机数。
+
+## 设备身份
+
+- 首次需要身份时调用注册接口，返回 `device_id` / `install_id`；两者必须是 1～32 位数字且不能全为 0。
+- 身份以 `schema=1` 的 JSON 保存在 `SharedPreferences("guoapp-device-v1")`，键为 `identity`；保存成功后才发布给并发请求。
+- 空正文（`Kind.EMPTY`）只触发一次重新注册并重试；业务拒绝不换号。
+- 服务端明确拒绝（4xx、业务错误、结构错误）后冷却 10 分钟；5xx 与网络错误不冷却。
+- APK 不打包共享 profile；`assets/native-api-profile.json` 会被发布校验拒绝。
+
+## 播放模型解析
+
+`GuoAppPlayback.parse()` 的候选规则：
+
+1. `data.video_model` 可能是对象、JSON 字符串或 Base64 字符串；`status` 存在且不等于 `10` 视为不可用。
+2. `video_list` 支持数组或对象；清晰度取 `definition` 中的数字，缺失时用宽高较小值。
+3. 地址依次读取 `main_url`、`backup_url`、`backup_url_1`、`backup_url_2`、`backup_urls`、`url_list`，只接受 HTTPS 且无 userinfo 的地址。
+4. 加密候选必须带 `spade_a`，且 `encryption_method` 为空或 `cenc-aes-ctr`；否则丢弃。
+5. 选择不高于请求清晰度的最高档；同档优先 `h264/avc1`，其次 `hevc/h265/bytevc1`，最后 `bytevc2/bvc2`。
+6. 主地址之外的地址作为 `alternatives`，供播放失败时切换线路。
+
+`playback()` 在遇到 `EMPTY` 或 `STRUCTURE` 错误时回退到兼容播放模型；兼容地址解析后再请求资源，校验 `key_seed` 解密结果必须是安全 HTTPS。
+
+## 错误与限制
+
+- `ApiException.Kind` 区分 `EMPTY`、`HTTP`、`BUSINESS`、`STRUCTURE`、`MEDIA`、`NETWORK`、`OTHER`，界面按类型决定重试还是提示。
+- 业务码检查覆盖 `code`、`Code`、`BaseResp.StatusCode`、`base_resp.status_code`，任一非 0 即失败。
+- 单次请求连接超时 10 秒、读取超时 20 秒、总期限 35 秒；响应上限 16MB；不跟随重定向。
+- 全局请求间隔约 300ms（`awaitRequestSlot`），避免并发触发上游限流。
+- 诊断日志只记录路由、阶段、异常类型与耗时，不拼接含签名参数的 URL。
+
+## 维护约定
+
+接口路径、签名参数与 UA 随 APK 发布，不通过在线配置更新。改动接口层后必须同步更新本文与 `docs/architecture.md`，并重跑单测与真机播放验收。

@@ -1,0 +1,72 @@
+# 技术架构
+
+更新：2026-11-14。对应版本 `0.1.51` / versionCode `37`。本文描述当前实现；接口细节见 [接口与签名](api.md)，媒体链路深入说明见 [媒体链路](playback-media-pipeline.md)。
+
+## 技术栈
+
+- Kotlin + Java 17，`compileSdk 35`、`minSdk 24`、`targetSdk 34`。
+- UI：AppCompat、Material、RecyclerView、Flexbox、Coil。
+- 播放：Media3 ExoPlayer `1.4.1` + 自定义 `ProgressiveMediaSource` 桥接层。
+- 原生：librempeg（固定提交 `e375cbb`）+ mbedTLS `3.6.7`，NDK `28.2.13676358`，ABI 为 `arm64-v8a` 与 `armeabi-v7a`。
+- 构建：Gradle Kotlin DSL；发布资产由 Python 工具 `tools/release.py` 生成与校验。
+
+## 模块划分
+
+| 目录 | 职责 |
+| --- | --- |
+| `core/nativeapi/` | 接口、签名、设备身份、响应解析、网页上线时间；参考实现为 [Xanerix/guoapp](https://github.com/Xanerix/guoapp)，见 [接口与签名](api.md) |
+| `core/` | 通用模型与缓存（`DirectClient`、`VideoCache`、`CacheDownload`、`CacheMeta`、`SeriesAggregator`） |
+| `playback/` | Media3 集成、librempeg 会话、BVC2 解码与渲染、缓存调度、播放看门狗、诊断 |
+| `playback/mp4/` | 项目内 MP4 提取器，用于缓存元数据与样本解析 |
+| 根包 | 页面、适配器、设置、主题、电视模式判定 |
+| `app/src/main/cpp/` | JNI 桥、媒体会话、Range/缓存、CENC 解密 |
+| `libs/bvc2/<abi>/` | 随包原生库及对应构建清单 |
+| `tools/` | 原生构建、发布打包校验、媒体探针与回归脚本 |
+
+## 页面与入口分流
+
+- `MainActivity`：手机入口，底部导航「榜单 / 历史 / 设置」。启动时若 `TvMode.isTelevision()` 为真，直接转 `TvActivity` 并结束自身。
+- `TvActivity`：电视/投影仪入口，另注册 `LEANBACK_LAUNCHER`。包含榜单、搜索、历史、设置、详情、系列，四列 `GridLayoutManager` 与焦点恢复。
+- `RankingFragment` / `LibraryFragment`：榜单首页与分类流。
+- `SearchActivity`、`DetailActivity`、`PlayerActivity`、`SettingsFragment`：搜索、详情、播放、设置。
+- 不提供手机/电视手动切换；`TvMode` 同时检查 `UiModeManager` 与 `Configuration.uiMode`。
+
+## 数据流
+
+1. **榜单**：`rankingPage(selection, cursor)` → 解析 `cell_selector`（分类/榜型/题材）与 `cell_data`（剧集/人物），按 `selection` 隔离游标与缓存。
+2. **搜索**：`searchPage(keyword, cursor)` 固定 `tab_type=29`，续页沿用服务端 `search_id` 与 `passback`；关键词变化时旧请求整体丢弃。
+3. **详情**：`detail(seriesId)` 校验返回剧 ID 与集号，禁播/缺集保留原始集号；`seasons()` 读取系列关系，`seasonOnlineDates()` 逐季从网页详情补上线时间。
+4. **播放**：`episodeVideoId()` 按集号取 `vid` → `playback()` 取播放模型 → 播放器加载。
+
+## 播放管线
+
+- `LibrempegMedia` 把 librempeg 输出的压缩样本桥接为 Media3 的 `ProgressiveMediaSource`；`PacketExtractor` 负责样本队列与时间轴，Media3 继续管理缓冲、时钟与倍速。
+- 视频轨：AVC/HEVC 走系统 `MediaCodec` 硬解；`video/x-bytevc2` 由 `HongguoRenderersFactory` 追加的 `Bvc2VideoRenderer` 软解，音频时钟与丢帧仍由 Media3 统一调度。
+- 网络与解密：`LibrempegSession` 完成 HTTPS Range、严格证书校验（信任根来自 `MediaTrustRoots` 快照）、CENC 解密与 MP4 转封装；`NativeRemoteVideo` 是纯 Kotlin 的等价实现，供对照与测试。
+- 缓存：当前集边播边缓存（`CurrentEpisodeCache`），下集完整预取（`startPrefetch`），两者共用 `VideoCache` 的容量统计与 LRU；成品用原子重命名发布，`CacheMeta` 记录清晰度。
+- 预取时机：起播 2 秒且缓冲余量超过 5 秒后启动，失败按冷却重试。
+- 恢复策略：解码/容器错误先切备用地址（`alternatives`），再重新请求播放模型，最后展示错误页；`PlaybackWatchdog` 在播放位置 20 秒未前进时按同一顺序恢复；提前 `ENDED` 且距片尾超过 2 秒也按失败处理。
+- 跨季接续：本季末集自然播完后，按 `season_index` 选择下一季第 1 集；仅在前台且用户手动恢复播放时授权接续。
+
+## 线程与生命周期
+
+- 接口与媒体读写全部在 IO 线程或 Media3 loader 线程；主线程只做 UI 更新。
+- `TaskCancellation` 贯穿请求、预取与转封装；页面销毁、切集、改词都会取消旧任务。
+- `MediaBackgroundGate` 以页面租约决定后台下载是否允许，旧页面不能覆盖新页面策略。
+- 电视播放页强制夜间外观，不影响手机持久化的主题设置。
+
+## 构建与校验
+
+- `app/build.gradle.kts` 的 `verifyBvc2Library` 校验两份 `build-manifest*.json`、原生库、JNI 与源码摘要一致。
+- `splits.abi` 只启用 `arm64-v8a` 与 `armeabi-v7a`，关闭 universal APK：一次 `assembleRelease` 生成两个单 ABI 包，手机与 32 位投影仪分别安装。
+- `verifyReleaseSigning` 在缺少正式签名材料时中止 Release 构建。
+- 发布工具 `tools/release.py` 校验固定版本、每个 APK 的单 ABI 原生库、`native-code` 声明、Git 提交与资产摘要；单测见 `tools/test_release.py`。
+- 常规检查：`./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug`。当前基线为 204 项单测、0 失败、9 项联网探针默认跳过。
+
+## 相关文档
+
+- [接口与签名](api.md)
+- [媒体链路](playback-media-pipeline.md)
+- [电视端](television.md)
+- [路线图](roadmap.md)
+- [构建与分发](releasing.md)
