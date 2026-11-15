@@ -38,10 +38,13 @@ class TvActivity : AppCompatActivity() {
     private var keyword = ""
     private var activeDetail: DirectClient.SeriesDetail? = null
     private var seriesOwner: String? = null
+    private var detailTargetId: String? = null
+    private var detailReturnScreen = "ranking"
     private var browseScreen = "ranking"
     private var retryButton: View? = null
     private var loading = false
     private var focusKey: String? = null
+    private var browseSnapshot: BrowseSnapshot? = null
     private var suggestionRow: android.widget.HorizontalScrollView? = null
     private var suggestionBox: LinearLayout? = null
     private var suggestionAction: ((SearchSuggestion) -> Unit)? = null
@@ -75,8 +78,9 @@ class TvActivity : AppCompatActivity() {
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 when (screen) {
-                    "seasons" -> seriesOwner?.let { showDetail(it) } ?: showRanking()
-                    "detail" -> if (browseScreen == "search") showSearch() else showRanking()
+                    "seasons" -> seriesOwner?.let { restoreSeasonList(it) } ?: showRanking()
+                    "detail" -> if (detailReturnScreen == "seasons") seriesOwner?.let { restoreSeasonList(it) }
+                        ?: showRanking() else restoreBrowse()
                     "ranking" -> finish()
                     else -> showRanking()
                 }
@@ -86,8 +90,14 @@ class TvActivity : AppCompatActivity() {
         browseScreen = savedInstanceState?.getString("browseScreen") ?: "ranking"
         selection = RankingSelection(savedInstanceState?.getString("category") ?: "all",
             savedInstanceState?.getString("board") ?: "ranklist_hot_play_sc", savedInstanceState?.getString("filter").orEmpty())
-        val id = savedInstanceState?.getString("detail")
-        if (!id.isNullOrEmpty()) showDetail(id) else when (savedInstanceState?.getString("screen")) {
+        seriesOwner = savedInstanceState?.getString("seriesOwner")
+        detailTargetId = savedInstanceState?.getString("detailTarget")
+        detailReturnScreen = savedInstanceState?.getString("detailReturnScreen") ?: browseScreen
+        val savedScreen = savedInstanceState?.getString("screen")
+        val id = detailTargetId
+        if (savedScreen == "seasons" && !seriesOwner.isNullOrEmpty()) restoreSeasonList(seriesOwner!!)
+        else if (savedScreen == "detail" && !id.isNullOrEmpty()) showDetail(id, detailReturnScreen)
+        else when (savedScreen) {
             "search" -> showSearch()
             "history" -> showHistory()
             "settings" -> showSettings()
@@ -99,7 +109,7 @@ class TvActivity : AppCompatActivity() {
         clearSuggestions()
         suggestionRow = null; suggestionBox = null; suggestionAction = null; searchSubmitted = false
         task.cancel(); task = TaskCancellation(); generation++
-        screen = name; activeDetail = null; loading = false; retryButton = null; content.removeAllViews(); status.text = ""
+        screen = name; activeDetail = null; loading = false; retryButton = null; content.removeAllViews(); showStatus("", false)
         headerFilters.removeAllViews()
         status.visibility = View.GONE
         if (::grid.isInitialized) grid.adapter = null
@@ -112,27 +122,30 @@ class TvActivity : AppCompatActivity() {
         }
     }
     private fun attachGrid() = content.addView(grid, LinearLayout.LayoutParams(-1, 0, 1f))
+    private fun showStatus(message: String, visible: Boolean = message.isNotBlank()) {
+        status.text = message
+        status.visibility = if (visible) View.VISIBLE else View.GONE
+    }
     private fun <T> request(load: (TaskCancellation) -> T, accept: (T) -> Unit, retry: () -> Unit) {
         if (loading) return
         val current = ++generation
         task.cancel(); val cancellation = TaskCancellation().also { task = it }
         retryButton?.let { content.removeView(it) }; retryButton = null
         loading = true
-        status.text = "加载中…"
-        status.visibility = View.VISIBLE
+        showStatus("加载中…")
         executor.submit {
             val result = runCatching { cancellation.check(); load(cancellation) }
             runOnUiThread {
                 if (isDestroyed || isFinishing || cancellation.isCancelled || current != generation) return@runOnUiThread
                 loading = false
-                result.fold({ status.text = ""; status.visibility = View.GONE; accept(it) }, {
-                    status.text = "加载失败，请重试"
+                result.fold({ showStatus("", false); accept(it) }, {
+                    showStatus("加载失败，请重试")
                     retryButton = button("重试", retry).also { button -> content.addView(button, 0); button.post { if (button.isAttachedToWindow) button.requestFocus() } }
                 })
             }
         }
     }
-    private fun showRanking() {
+    private fun showRanking(snapshot: BrowseSnapshot? = null) {
         reset("ranking"); browseScreen = "ranking"; rankingCursor = null
         val filters = row()
         val genreButton = button("剧种：${categories.firstOrNull { it.id == selection.category }?.name ?: "全部"}") {
@@ -170,16 +183,22 @@ class TvActivity : AppCompatActivity() {
                 if (cursor == null) cards.rows.clear() else cards.rows.removeAll { it.key == "more" }
                 result.items.distinctBy { it.id }.forEach { entry ->
                     if (cards.rows.none { it.key == entry.id }) cards.rows += Card(entry.id, entry.title, entry.cover, entry.subtitle, {
-                        if (entry.playable && entry.seriesId != null) { focusKey = entry.id; showDetail(entry.seriesId) }
+                        if (entry.playable && entry.seriesId != null) { focusKey = entry.id; captureBrowse(); showDetail(entry.seriesId, "ranking") }
                         else showMessage(entry.title, entry.description.ifBlank { "暂不可播放" })
                     })
                 }
                 if (rankingCursor != null) cards.rows += Card("more", "加载更多", null, "", { page(rankingCursor) })
                 cards.refresh(focus = cursor == null)
-                if (cards.rows.isEmpty()) { status.text = "暂无内容"; status.visibility = View.VISIBLE }
+                if (cards.rows.isEmpty()) showStatus("暂无内容")
             }, { page(cursor) })
         }
-        page(null)
+        if (snapshot != null) {
+            // long: 返回详情时保留已加载分页和卡片闭包，避免焦点回落第一页并重复请求。
+            cards.rows.addAll(snapshot.rows)
+            rankingCursor = snapshot.rankingCursor
+            focusKey = snapshot.focusKey
+            cards.refresh(focus = true)
+        } else page(null)
     }
 
     private fun boardLabel(): String = "榜单：" + (categories.firstOrNull { it.id == selection.category }
@@ -191,7 +210,8 @@ class TvActivity : AppCompatActivity() {
         val name = if (selection.panelFilter.isBlank()) "总榜" else options.firstOrNull { it.id == selection.panelFilter }?.name ?: "当前分类"
         return "分类：$name"
     }
-    private fun showSearch() {
+    private fun showSearch(snapshot: BrowseSnapshot? = null) {
+        if (snapshot != null) keyword = snapshot.keyword
         reset("search"); browseScreen = "search"; searchCursor = null
         val bar = row()
         val input = EditText(this).apply {
@@ -207,12 +227,12 @@ class TvActivity : AppCompatActivity() {
                 if (cursor == null) cards.rows.clear() else cards.rows.removeAll { it.key == "more" }
                 result.items.forEach { entry -> val d = entry.drama
                     if (cards.rows.none { it.key == d.id }) cards.rows += Card(d.id, d.title, d.cover, d.subTitle.orEmpty(), {
-                        if (entry.playable) showDetail(d.id) else showMessage(d.title, "暂不可播放")
+                    if (entry.playable) { focusKey = d.id; captureBrowse(); showDetail(d.id, "search") } else showMessage(d.title, "暂不可播放")
                     })
                 }
                 if (result.restartRequired) cards.rows += Card("more", "重新搜索", null, "", { page(null) })
                 else if (searchCursor != null) cards.rows += Card("more", "加载更多", null, "", { page(searchCursor) })
-                cards.refresh(focus = cursor == null); status.text = if (cards.rows.isEmpty()) "没有找到相关短剧" else "方向键选择 · 确认键打开"
+                cards.refresh(focus = cursor == null); showStatus(if (cards.rows.isEmpty()) "没有找到相关短剧" else "方向键选择 · 确认键打开")
             }, { page(cursor) })
         }
         fun submit() {
@@ -235,7 +255,7 @@ class TvActivity : AppCompatActivity() {
                 if (s.toString().trim() != keyword) {
                     task.cancel(); generation++; loading = false; searchCursor = null
                     keyword = s.toString().trim(); cards.rows.clear(); cards.refresh()
-                    retryButton?.let { content.removeView(it) }; retryButton = null; status.text = ""
+                    retryButton?.let { content.removeView(it) }; retryButton = null; showStatus("", false)
                     searchSubmitted = false
                 }
                 // long: 未提交时按输入展示联想；提交后不再覆盖结果网格。
@@ -261,7 +281,13 @@ class TvActivity : AppCompatActivity() {
         content.addView(suggestions)
         attachGrid(); input.requestFocus()
         searchSubmitted = keyword.isNotEmpty()
-        if (keyword.isNotEmpty()) page(null)
+        if (snapshot != null) {
+            cards.rows.addAll(snapshot.rows)
+            searchCursor = snapshot.searchCursor
+            focusKey = snapshot.focusKey
+            searchSubmitted = snapshot.searchSubmitted
+            cards.refresh(focus = true)
+        } else if (keyword.isNotEmpty()) page(null)
     }
     private fun requestSuggestions(query: String) {
         if (query.isEmpty() || query.length > 100) {
@@ -273,6 +299,8 @@ class TvActivity : AppCompatActivity() {
         suggestionCancellation?.cancel()
         suggestionCancellation = null
         mainHandler.removeCallbacks(suggestionDebounce)
+        suggestionRow?.visibility = View.GONE
+        suggestionBox?.removeAllViews()
         // long: 电视端与手机一致做 250ms 防抖，避免逐字触发联想接口。
         mainHandler.postDelayed(suggestionDebounce, 250)
     }
@@ -321,7 +349,7 @@ class TvActivity : AppCompatActivity() {
     private fun showHistory() {
         reset("history"); attachGrid()
         HistoryStore.list(this).forEach { h -> cards.rows += Card(h.id, h.title, h.cover, "看到第${h.episode}集", { play(h.id, h.title, h.episodes, h.cover, 0) }) }
-        cards.refresh(focus = true); status.text = if (cards.rows.isEmpty()) "暂无观看记录" else "确认键继续观看"
+        cards.refresh(focus = true); showStatus(if (cards.rows.isEmpty()) "暂无观看记录" else "确认键继续观看")
     }
     private fun showSettings() {
         reset("settings")
@@ -342,12 +370,15 @@ class TvActivity : AppCompatActivity() {
             }
         })
         option(button("清理播放缓存") {
-            request({ com.duanju.player.core.VideoCache.clear(applicationContext) }, { bytes -> status.text = "已清理 ${com.duanju.player.core.VideoCache.format(bytes)}" }, { showSettings() })
+            request({ com.duanju.player.core.VideoCache.clear(applicationContext) }, { bytes -> showStatus("已清理 ${com.duanju.player.core.VideoCache.format(bytes)}") }, { showSettings() })
         })
         option(text("v${BuildConfig.VERSION_NAME} · 方向键移动，确认键选择，返回键返回", 18))
         options.getChildAt(0)?.requestFocus()
     }
-    private fun showDetail(id: String) {
+    private fun showDetail(id: String) = showDetail(id, screen)
+    private fun showDetail(id: String, returnScreen: String) {
+        detailTargetId = id
+        detailReturnScreen = returnScreen
         reset("detail")
         request({ detailLoader(id, it) }, { detail ->
             activeDetail = detail
@@ -364,7 +395,7 @@ class TvActivity : AppCompatActivity() {
             detail.list.forEach { ep -> cards.rows += Card("ep${ep.index}", "${ep.index}", null, if (ep.disabled) "不可播放" else "", {
                 if (!ep.disabled) play(detail.id, detail.title, maxOf(detail.episodes, ep.index), detail.cover.orEmpty(), ep.index)
             }, compact = true) }
-            cards.refresh(); status.text = "选集 · 确认键播放"
+            cards.refresh(); showStatus("选集 · 确认键播放")
             resume.post { if (resume.isAttachedToWindow) resume.requestFocus() }
         }, { showDetail(id) })
     }
@@ -374,8 +405,23 @@ class TvActivity : AppCompatActivity() {
         request({ seasonsLoader(detail, it) }, { list ->
             content.addView(text("${detail.title} · 系列", 26)); attachGrid()
             list.forEach { s -> cards.rows += Card(s.id, s.title, s.cover, if (s.playable) "${s.episodes}集" else "未上线", { if (s.playable) showDetail(s.id) }) }
-            cards.refresh(focus = true); status.text = if (list.size <= 1) "暂无其它季" else "确认键打开该季"
+            cards.refresh(focus = true); showStatus(if (list.size <= 1) "暂无其它季" else "确认键打开该季")
         }, { showSeasons(detail) })
+    }
+    private fun restoreSeasonList(id: String) {
+        reset("seasons")
+        seriesOwner = id
+        request({ detailLoader(id, it) }, { showSeasons(it) }, { restoreSeasonList(id) })
+    }
+    private fun captureBrowse() {
+        browseSnapshot = BrowseSnapshot(screen, cards.rows.toList(), rankingCursor, searchCursor, keyword,
+            focusKey, searchSubmitted)
+    }
+    private fun restoreBrowse() {
+        val snapshot = browseSnapshot
+        if (snapshot == null) {
+            if (browseScreen == "search") showSearch() else showRanking()
+        } else if (snapshot.screen == "search") showSearch(snapshot) else showRanking(snapshot)
     }
     @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
     private fun play(id: String, title: String, count: Int, cover: String, episode: Int) {
@@ -409,6 +455,15 @@ class TvActivity : AppCompatActivity() {
     }
     private fun dp(n: Int) = (n * resources.displayMetrics.density).toInt()
     private data class Card(val key: String, val title: String, val cover: String?, val meta: String, val click: () -> Unit, val compact: Boolean = false)
+    private data class BrowseSnapshot(
+        val screen: String,
+        val rows: List<Card>,
+        val rankingCursor: RankingCursor?,
+        val searchCursor: SearchCursor?,
+        val keyword: String,
+        val focusKey: String?,
+        val searchSubmitted: Boolean
+    )
     private inner class Cards : RecyclerView.Adapter<Cards.Holder>() {
         val rows = ArrayList<Card>()
         inner class Holder(val box: LinearLayout, val image: ImageView, val title: TextView, val meta: TextView) : RecyclerView.ViewHolder(box)
@@ -445,7 +500,8 @@ class TvActivity : AppCompatActivity() {
     override fun onResume() { super.onResume(); if (::content.isInitialized && screen == "history") showHistory() }
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
-        outState.putString("screen", screen); outState.putString("keyword", keyword); outState.putString("detail", activeDetail?.id)
+        outState.putString("screen", screen); outState.putString("keyword", keyword); outState.putString("detailTarget", detailTargetId)
+        outState.putString("seriesOwner", seriesOwner); outState.putString("detailReturnScreen", detailReturnScreen)
         outState.putString("browseScreen", browseScreen); outState.putString("category", selection.category)
         outState.putString("board", selection.board); outState.putString("filter", selection.panelFilter)
     }

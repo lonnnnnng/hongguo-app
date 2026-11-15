@@ -255,15 +255,22 @@ class PlayerActivity : AppCompatActivity() {
         val savedEpisode = history?.episode ?: -1
         val savedPosition = history?.positionMs ?: 0L
         val startEpisode = intent.getIntExtra("startEpisode", 0)
+        val restoredEpisode = savedInstanceState?.getInt("player_episode", -1) ?: -1
         // long: 历史总集数可能落后于实际观看集号，先保留续播目标，再异步刷新完整目录。
-        episodes = maxOf(episodes, savedEpisode, startEpisode)
+        episodes = maxOf(episodes, savedEpisode, startEpisode, restoredEpisode)
         val initialEpisode = when {
+            restoredEpisode in 1..episodes -> restoredEpisode
             startEpisode in 1..episodes -> startEpisode
             savedEpisode in 1..episodes -> savedEpisode
             else -> 1
         }
         playback.select(initialEpisode)
-        pendingSeekMs = if (selectedEpisode == savedEpisode) savedPosition else 0L
+        // long: 系统重建应恢复当前集与观看意图，不能被详情页传入的初始集覆盖。
+        pendingSeekMs = when {
+            restoredEpisode == selectedEpisode -> savedInstanceState?.getLong("player_position", 0L)?.coerceAtLeast(0L) ?: 0L
+            selectedEpisode == savedEpisode -> savedPosition
+            else -> 0L
+        }
         currentSpeed = AppSettings.speed(this)
 
         setContentView(if (television) R.layout.activity_tv_player else R.layout.activity_player)
@@ -494,6 +501,10 @@ class PlayerActivity : AppCompatActivity() {
         // long: 离线缓存起播不等待网络；同一请求结果也供在线解析与后续选集使用。
         catalog.refresh()
         play(selectedEpisode, pendingSeekMs)
+        savedInstanceState?.takeIf { it.containsKey("player_playing") }?.let {
+            resumeWhenForeground = it.getBoolean("player_playing")
+            player.playWhenReady = resumeWhenForeground
+        }
         loadRelated()
     }
 
@@ -511,6 +522,14 @@ class PlayerActivity : AppCompatActivity() {
         if (!resumeWhenForeground) player.playWhenReady = false
         updateMediaPriority()
         if (stageReady && playback.playingEpisode == selectedEpisode) startPrefetch(selectedEpisode)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        // long: 进程回收时一并保存播放位置和暂停意图，历史记录仍作为冷启动兜底。
+        outState.putInt("player_episode", selectedEpisode)
+        outState.putLong("player_position", if (pendingSeekMs > 0L) pendingSeekMs else player.currentPosition.coerceAtLeast(0L))
+        outState.putBoolean("player_playing", player.playWhenReady && player.playbackState != Player.STATE_ENDED)
     }
 
     override fun onPause() {
@@ -626,6 +645,22 @@ class PlayerActivity : AppCompatActivity() {
     private fun recoverEarlyCompletion(episode: Int, positionMs: Long, durationMs: Long) {
         android.util.Log.w("PlaybackRecovery",
             "event=early_completion episode=$episode positionMs=$positionMs durationMs=$durationMs")
+        val cached = playingFile
+        val identity = playingIdentity
+        // long: 提前片尾说明缓存虽非空却不完整，按 inode 身份隔离后重取，避免旧播放器误删新文件。
+        if (cached != null && identity != null && cacheRecoveryAttempts.add(episode)) {
+            val resume = player.playWhenReady && resumeWhenForeground
+            player.stop()
+            val removed = runCatching { VideoCache.invalidate(cached, identity) }.getOrDefault(false)
+            if (removed) {
+                com.duanju.player.core.CacheMeta.remove(this, cached)
+                android.util.Log.w("PlaybackCache", "event=invalidated_early_end episode=$episode")
+                play(episode, positionMs.coerceAtLeast(0L))
+                resumeWhenForeground = resume
+                player.playWhenReady = resume
+                return
+            }
+        }
         if (tryAlternative("early_completion")) return
         if (refreshMediaPlan("early_completion")) return
         showPlaybackError("视频提前结束，请重试本集")
@@ -652,7 +687,8 @@ class PlayerActivity : AppCompatActivity() {
     private fun checkPlaybackStall() {
         if (!::player.isInitialized) return
         val active = foreground && stageReady && failureMessage == null && !waitingForPrefetch
-        val playing = player.playWhenReady && player.playbackState != Player.STATE_IDLE
+        val playing = player.playWhenReady &&
+            (player.playbackState == Player.STATE_READY || player.playbackState == Player.STATE_BUFFERING)
         if (!stallWatchdog.stalled(player.currentPosition, playing, active, SystemClock.elapsedRealtime())) return
         stallWatchdog.reset()
         if (tryAlternative("position_stalled_20s")) return
@@ -1812,10 +1848,11 @@ class PlayerActivity : AppCompatActivity() {
     private fun updateMediaPriority() {
         val lease = mediaLease ?: return
         if (!::player.isInitialized) return
-        val allowed = waitingForPrefetch || (foreground && stageReady && failureMessage == null &&
+        // long: 预取等待只能在播放页前台让路，退后台必须先撤销媒体租约。
+        val allowed = foreground && (waitingForPrefetch || (stageReady && failureMessage == null &&
             (player.playbackState == Player.STATE_ENDED ||
                 (player.playbackState == Player.STATE_READY && (!player.playWhenReady ||
-                    player.totalBufferedDuration >= if (backgroundMediaAllowed) 2000 else 5000))))
+                    player.totalBufferedDuration >= if (backgroundMediaAllowed) 2000 else 5000)))))
         backgroundMediaAllowed = allowed
         lease.allow(allowed)
     }

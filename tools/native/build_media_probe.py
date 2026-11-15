@@ -28,7 +28,9 @@ def main():
         raise SystemExit("Expected the pinned, unmodified librempeg checkout")
     patches = sorted((ROOT / "tools/native/patches").glob("librempeg-*.patch"))
     patch_hash = hashlib.sha256(b"".join(patch.read_bytes() for patch in patches)).hexdigest()
-    base = ROOT / "app/build/media-probe" / patch_hash[:12]
+    # long: 固定源码升级后必须换缓存目录，防止用旧 staging 却将新 revision 记录进产物。
+    cache_key = hashlib.sha256(f"{revision}:{patch_hash}".encode()).hexdigest()[:12]
+    base = ROOT / "app/build/media-probe" / cache_key
     staged = base / "source"
     if options.library: options.android = True
     work = base / (("android-library" if options.abi == "arm64-v8a" else "android-library-armeabi-v7a")

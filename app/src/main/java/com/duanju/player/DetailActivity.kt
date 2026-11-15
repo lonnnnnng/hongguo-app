@@ -70,7 +70,7 @@ class DetailActivity : AppCompatActivity() {
     private var detail: DirectClient.SeriesDetail? = null
     internal var loadDetail: () -> DirectClient.SeriesDetail = {
         val (deviceId, installId) = DirectClient.identity(this)
-        NewApiClient.detail(seriesId, deviceId, installId)
+        NewApiClient.detail(seriesId, deviceId, installId, detailCancellation)
     }
     internal var loadSeasons: (TaskCancellation) -> List<com.duanju.player.core.SeriesAggregator.Season> = { task ->
         val (deviceId, installId) = DirectClient.identity(this)
@@ -81,6 +81,7 @@ class DetailActivity : AppCompatActivity() {
         { ids, task, onDate -> NewApiClient.seasonOnlineDates(ids, task, onDate) }
     private var relatedThread: Thread? = null
     private var relatedCancellation = TaskCancellation()
+    private var detailCancellation = TaskCancellation()
     private var datesThread: Thread? = null
     private var datesCancellation = TaskCancellation()
 
@@ -146,19 +147,24 @@ class DetailActivity : AppCompatActivity() {
     }
 
     private fun load() {
+        // long: 刷新和退出都要中断当前详情连接，避免离页请求继续占用线程直到超时。
+        detailCancellation.cancel()
+        val cancellation = TaskCancellation().also { detailCancellation = it }
         loading.visibility = View.VISIBLE
         errorBox.visibility = View.GONE
         scroll.visibility = View.INVISIBLE
         executor.execute {
             try {
+                cancellation.check()
                 val data = loadDetail()
+                cancellation.check()
                 main.post {
-                    if (isFinishing || isDestroyed) return@post
+                    if (isFinishing || isDestroyed || cancellation.isCancelled || detailCancellation !== cancellation) return@post
                     render(data)
                 }
             } catch (e: Exception) {
                 main.post {
-                    if (isFinishing || isDestroyed) return@post
+                    if (isFinishing || isDestroyed || cancellation.isCancelled || detailCancellation !== cancellation) return@post
                     loading.visibility = View.GONE
                     errorText.text = e.message ?: "加载失败"
                     errorBox.visibility = View.VISIBLE
@@ -407,6 +413,7 @@ class DetailActivity : AppCompatActivity() {
     override fun onDestroy() {
         super.onDestroy()
         executor.shutdownNow()
+        detailCancellation.cancel()
         relatedCancellation.cancel()
         relatedThread?.interrupt()
         datesCancellation.cancel()

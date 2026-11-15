@@ -58,6 +58,10 @@ class PlaybackRecoveryRegressionTest {
             .getLong(playback)
         assertTrue(playback.ready(playback.selectedEpisode, generation))
     }
+    private fun selectedEpisode(activity: PlayerActivity): Int {
+        val playback = PlayerActivity::class.java.getDeclaredField("playback").apply { isAccessible = true }.get(activity)
+        return PlaybackState::class.java.getDeclaredField("selectedEpisode").apply { isAccessible = true }.getInt(playback)
+    }
     private fun awaitRelated(activity: PlayerActivity) {
         val thread = PlayerActivity::class.java.getDeclaredField("relatedThread").apply { isAccessible = true }.get(activity) as Thread?
         thread?.join(4000)
@@ -220,6 +224,68 @@ class PlaybackRecoveryRegressionTest {
             host.get().handlePlaybackError(PlaybackException("remote", null, PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED))
             // long: 缓存已作废后再次容器错误，会再自动重新取流一次，之后才落到错误页。
             finish(host.get()); assertEquals(3, preparations)
+        } finally { host.pause().stop().destroy() }
+    }
+    @Test fun cachedEarlyEndInvalidatesSameFileAndRepreparesEpisode() {
+        val host = player()
+        var preparations = 0
+        host.get().prepareEpisode = { _, _, _, _ -> preparations++ }
+        try {
+            host.setup(); finish(host.get())
+            val file = File(VideoCache.dir(host.get()), "1_1.mp4").apply { writeText("truncated but non-empty") }
+            field(host.get(), "playingFile", file)
+            field(host.get(), "playingIdentity", VideoCache.identity(file))
+            val engine = PlayerActivity::class.java.getDeclaredField("player").apply { isAccessible = true }
+                .get(host.get()) as androidx.media3.exoplayer.ExoPlayer
+            engine.pause()
+            PlayerActivity::class.java.getDeclaredMethod("recoverEarlyCompletion", Int::class.javaPrimitiveType,
+                Long::class.javaPrimitiveType, Long::class.javaPrimitiveType).apply { isAccessible = true }
+                .invoke(host.get(), 1, 1200L, 9000L)
+            finish(host.get())
+            assertFalse(file.exists())
+            assertEquals(2, preparations)
+            assertFalse(engine.playWhenReady)
+            assertEquals(View.GONE, host.get().findViewById<View>(R.id.playback_error).visibility)
+        } finally { host.pause().stop().destroy() }
+    }
+
+    @Test fun savedPlayerEpisodeAndPauseIntentOverrideOriginalStartEpisode() {
+        val intent = Intent(RuntimeEnvironment.getApplication(), PlayerActivity::class.java)
+            .putExtra("dramaId", "1").putExtra("episodes", 20).putExtra("startEpisode", 1)
+        val first = player()
+        first.get().prepareEpisode = { _, _, _, _ -> }
+        val state = android.os.Bundle()
+        try {
+            first.setup(); finish(first.get()); playEpisode(first.get(), 7)
+            val engine = PlayerActivity::class.java.getDeclaredField("player").apply { isAccessible = true }
+                .get(first.get()) as androidx.media3.exoplayer.ExoPlayer
+            engine.pause()
+            PlayerActivity::class.java.getDeclaredMethod("onSaveInstanceState", android.os.Bundle::class.java)
+                .apply { isAccessible = true }.invoke(first.get(), state)
+            val restored = Robolectric.buildActivity(PlayerActivity::class.java, intent)
+            restored.get().mediaBackgroundGate = MediaBackgroundGate {}
+            restored.get().loadSeries = { _, _ -> throw IOException("offline fixture") }
+            restored.get().loadSeasons = { _, _, _ -> emptyList() }
+            restored.get().loadSeasonDates = { _, _, _ -> }
+            restored.get().prepareEpisode = { _, _, _, _ -> }
+            restored.create(state)
+            assertEquals(7, selectedEpisode(restored.get()))
+            assertFalse(PlayerActivity::class.java.getDeclaredField("resumeWhenForeground").apply { isAccessible = true }
+                .get(restored.get()) as Boolean)
+            restored.destroy()
+        } finally { first.pause().stop().destroy() }
+    }
+
+    @Test fun waitingPrefetchDoesNotKeepMediaLeaseAllowedInBackground() {
+        val permissions = mutableListOf<Boolean>()
+        val host = player()
+        host.get().mediaBackgroundGate = MediaBackgroundGate { permissions += it }
+        try {
+            host.setup(); finish(host.get())
+            field(host.get(), "waitingForPrefetch", true)
+            field(host.get(), "foreground", false)
+            PlayerActivity::class.java.getDeclaredMethod("updateMediaPriority").apply { isAccessible = true }.invoke(host.get())
+            assertFalse(permissions.last())
         } finally { host.pause().stop().destroy() }
     }
     @Test fun decoderFailureRepreparesSameEpisodeOnceAtSavedPositionAndKeepsCache() {

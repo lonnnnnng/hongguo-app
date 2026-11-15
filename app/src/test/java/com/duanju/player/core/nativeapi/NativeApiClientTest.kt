@@ -5,6 +5,12 @@ import java.io.ByteArrayInputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URI
+import java.io.IOException
+import java.util.concurrent.CancellationException
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.TimeUnit
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -348,6 +354,49 @@ class NativeApiClientTest {
             assertTrue(result[0].playable)
             assertFalse(result[1].playable)
         } finally { NewApiClient.openConnection = previous }
+    }
+
+    @Test fun suggestionTransportEncodesQueryAndBoundsResponseSize() {
+        val previous = NewApiClient.openConnection
+        lateinit var connection: FakeConnection
+        NewApiClient.openConnection = { url -> FakeConnection(url,
+            """{"suggest_list":[{"name":"Drama","word_type":"short_play_name"}]}""").also { connection = it } }
+        try {
+            assertEquals(listOf("Drama"), NewApiClient.suggestions("Drama 路").map { it.name })
+            assertEquals("Drama 路", query(connection.url)["query"])
+            NewApiClient.openConnection = { url -> FakeConnection(url, "x".repeat(256 * 1024 + 1)) }
+            assertTrue(NewApiClient.suggestions("Drama").isEmpty())
+        } finally { NewApiClient.openConnection = previous }
+    }
+
+    @Test fun cancellingSuggestionRequestDisconnectsItsConnection() {
+        val previous = NewApiClient.openConnection
+        val entered = CountDownLatch(1)
+        val disconnected = CountDownLatch(1)
+        NewApiClient.openConnection = { url -> object : HttpURLConnection(url) {
+            override fun connect() = Unit
+            override fun disconnect() { disconnected.countDown() }
+            override fun usingProxy() = false
+            override fun getResponseCode(): Int {
+                entered.countDown()
+                if (!disconnected.await(3, TimeUnit.SECONDS)) throw IOException("wait timed out")
+                throw IOException("connection disconnected")
+            }
+        } }
+        val cancellation = com.duanju.player.core.TaskCancellation()
+        val executor = Executors.newSingleThreadExecutor()
+        try {
+            val result = executor.submit { NewApiClient.suggestions("Drama", cancellation) }
+            assertTrue(entered.await(3, TimeUnit.SECONDS))
+            cancellation.cancel()
+            val failure = assertThrows(ExecutionException::class.java) { result.get(3, TimeUnit.SECONDS) }
+            assertTrue(failure.cause is CancellationException)
+            assertEquals(0L, disconnected.count)
+        } finally {
+            cancellation.cancel()
+            executor.shutdownNow()
+            NewApiClient.openConnection = previous
+        }
     }
 
     @Test fun missingEpisodeDoesNotShiftLaterVideoAndMediaFailureDoesNotFallback() {

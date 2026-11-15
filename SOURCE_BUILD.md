@@ -24,7 +24,7 @@ python3 tools/native/build_bvc2.py --abi armeabi-v7a --source vendor/librempeg -
 ```
 
 请求环境随 `GuoAppProfile.kt` 维护，设备身份首次联网注册并保存在本机，Gradle 不再打包旧共享 profile。
-原生构建脚本检查 librempeg revision、源码工作树、NDK 版本、AGPL 开关、动态符号和库依赖；分别构建后更新 `libs/bvc2/build-manifest.json` 与 `libs/bvc2/build-manifest-armeabi-v7a.json`。APK 同时包含 ARM64 与 ARMv7 库，正常安装不需要 NDK。
+原生构建脚本检查 librempeg revision、源码工作树、NDK 版本、AGPL 开关、动态符号和库依赖；分别构建后更新 `libs/bvc2/build-manifest.json` 与 `libs/bvc2/build-manifest-armeabi-v7a.json`。Debug/Release 均按 ABI 输出独立 APK：`app/build/outputs/apk/<variant>/app-arm64-v8a-<variant>.apk` 和 `app-armeabi-v7a-<variant>.apk`，正常安装不需要 NDK。
 
 ## 签名和安装
 
@@ -33,7 +33,7 @@ python3 tools/native/build_bvc2.py --abi armeabi-v7a --source vendor/librempeg -
 安装已签名产物的示例：
 
 ```sh
-adb install -r app/build/outputs/apk/release/app-release.apk
+adb install -r app/build/outputs/apk/release/app-arm64-v8a-release.apk
 ```
 
 本源码包中的 `licenses/`、`licenses/librempeg/`、`licenses/mbedtls/`、`licenses/Media3-Apache-2.0.txt` 和 `THIRD_PARTY_NOTICES.md` 保留适用许可证、来源与修改说明。

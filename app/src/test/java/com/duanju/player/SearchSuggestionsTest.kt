@@ -26,12 +26,12 @@ class SearchSuggestionsTest {
 
     @Test fun fallsBackToDataListAndDeduplicatesIgnoringCase() {
         val body = """{"data":{"suggest_list":[
-            {"name":"归路","word_type":"short_play_name"},
-            {"name":"归路","word_type":"common_query"},
+            {"name":"Drama","word_type":"short_play_name"},
+            {"name":"drama","word_type":"common_query"},
             {"name":"归路","word_type":"actor_name"}
         ]}}"""
         val items = SearchSuggestions.parse(body)
-        assertEquals(listOf("归路"), items.map { it.name })
+        assertEquals(listOf("Drama", "归路"), items.map { it.name })
     }
 
     @Test fun respectsLimitAndCollapsesWhitespace() {

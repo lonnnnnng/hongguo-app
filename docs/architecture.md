@@ -1,6 +1,6 @@
 # 技术架构
 
-更新：2026-11-14。对应版本 `0.1.52` / versionCode `38`。本文描述当前实现；接口细节见 [接口与签名](api.md)，媒体链路深入说明见 [媒体链路](playback-media-pipeline.md)。
+更新：2026-11-16。对应版本 `0.1.53` / versionCode `39`。本文描述当前实现；接口细节见 [接口与签名](api.md)，媒体链路深入说明见 [媒体链路](playback-media-pipeline.md)。
 
 ## 技术栈
 
@@ -61,7 +61,7 @@
 - `splits.abi` 只启用 `arm64-v8a` 与 `armeabi-v7a`，关闭 universal APK：一次 `assembleRelease` 生成两个单 ABI 包，手机与 32 位投影仪分别安装。
 - `verifyReleaseSigning` 在缺少正式签名材料时中止 Release 构建。
 - 发布工具 `tools/release.py` 校验固定版本、每个 APK 的单 ABI 原生库、`native-code` 声明、Git 提交与资产摘要；单测见 `tools/test_release.py`。
-- 常规检查：`./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug`。当前基线为 204 项单测、0 失败、9 项联网探针默认跳过。
+- 常规检查：`./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug`。当前基线为 222 项单测、0 失败、9 项联网探针默认跳过。
 
 ## 相关文档
 

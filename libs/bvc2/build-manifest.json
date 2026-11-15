@@ -51,7 +51,7 @@
     "tools/native/patches/librempeg-http-headers.patch": "e988335dff160717577a8b04d94d12d63db751509170f37bbac175ca1a8a60ac",
     "tools/native/patches/librempeg-network-diagnostics.patch": "98090a1792b408a47600204979f2f2be84d623a5ce3108529b7987b140b13c09",
     "tools/native/build_bvc2.py": "757e6ee017f00b36f19e13432bde5826c7c1481a862f842b9f948ad570354456",
-    "tools/native/build_media_probe.py": "06bfc0b354a0add3e9068cbe42344507f38ae0ebc43b8f2629720eba462aceda",
+    "tools/native/build_media_probe.py": "0f24835bdb69f2ae3eb703e420a6fd64d580eaf589c0d41dbe11356239c438d4",
     "tools/native/build_tls.py": "0e336a113ec68f35f787e8fcd2fe48eab02676ad3f912e3a403bcac2cdf6eb5d"
   },
   "binary": "libs/bvc2/arm64-v8a/libhongguo_bvc2.so",

@@ -1,6 +1,6 @@
 # 路线图与功能总览
 
-更新：2026-11-14。当前版本 `0.1.51` / versionCode `37`。本文是产品与技术状态的单一入口，历史版本变化见 [历史发布记录](releases-history.md)。
+更新：2026-11-16。当前版本 `0.1.53` / versionCode `39`。本文是产品与技术状态的单一入口，历史版本变化见 [历史发布记录](releases-history.md)。
 
 ## 交付形态
 
@@ -24,7 +24,7 @@
 
 ## 质量基线
 
-- 单元测试 204 项，0 失败，9 项联网探针默认跳过；Debug Lint 0 错误。
+- 单元测试 222 项，0 失败，9 项联网探针默认跳过；Debug Lint 0 错误。
 - 发布工具单测 9 项；两个单 ABI 原生库、APK 内容与源码清单校验通过。
 - 真机矩阵：POCO F2 Pro（arm64-v8a）、Redmi Note 8 Pro（arm64-v8a）、Formovie Olaf 投影仪（armeabi-v7a、Android 9）。
 - 每次发布前运行单测、Lint、Debug/Release 构建，并用 `tools/release.py` 复核签名、提交与资产。

@@ -106,4 +106,22 @@ class SearchSuggestionRegressionTest {
             host.pause().stop().destroy()
         }
     }
+
+    @Test fun changingKeywordImmediatelyRemovesOldSuggestionRows() {
+        val host = Robolectric.buildActivity(SearchActivity::class.java)
+        val activity = host.get()
+        activity.suggestionsLoader = { _, _ -> listOf(SearchSuggestion("旧候选", "short_play_name")) }
+        activity.searchPage = { _, _, _ -> SearchPage(emptyList(), null) }
+        try {
+            host.setup()
+            val input = activity.findViewById<EditText>(R.id.search_input)
+            val list = activity.findViewById<RecyclerView>(R.id.search_suggestion_list)
+            input.setText("旧")
+            idle(300); finish(activity)
+            assertEquals(View.VISIBLE, list.visibility)
+            input.setText("新")
+            assertEquals(View.GONE, list.visibility)
+            assertEquals(0, list.adapter!!.itemCount)
+        } finally { host.pause().stop().destroy() }
+    }
 }

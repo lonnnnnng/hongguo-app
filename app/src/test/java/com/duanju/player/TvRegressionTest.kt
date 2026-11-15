@@ -162,6 +162,44 @@ class TvRegressionTest {
         } finally { host.pause().stop().destroy() }
     }
 
+    @Test fun emptyHistoryFeedbackRemainsVisible() {
+        val host = television()
+        try {
+            host.setup(); finish(host.get()); click(host.get(), "观看历史")
+            val status = field(host.get(), "status") as TextView
+            assertEquals("暂无观看记录", status.text.toString())
+            assertEquals(View.VISIBLE, status.visibility)
+        } finally { host.pause().stop().destroy() }
+    }
+
+    @Test fun returningFromSecondPageDetailKeepsCardsAndAvoidsReload() {
+        val host = television()
+        var requests = 0
+        host.get().rankingLoader = { selection, cursor, _ ->
+            requests++
+            if (cursor == null) RankingPage(
+                listOf(RankingEntry("first", "第一部", null, 1, "", "", "", "1", 2)), emptyList(),
+                RankingCursor(selection, 10, "session", "version", "", listOf("first")))
+            else RankingPage(listOf(RankingEntry("second", "第二部", null, 2, "", "", "", "2", 2)), emptyList(), null)
+        }
+        fun property(target: Any, name: String): Any? = target.javaClass.getDeclaredField(name)
+            .apply { isAccessible = true }.get(target)
+        try {
+            host.setup(); finish(host.get())
+            val rows = property(field(host.get(), "cards")!!, "rows") as List<*>
+            property(rows.single { property(it!!, "title") == "加载更多" }!!, "click")!!.let { (it as Function0<*>).invoke() }
+            finish(host.get())
+            val latestRows = property(field(host.get(), "cards")!!, "rows") as List<*>
+            property(latestRows.single { property(it!!, "key") == "second" }!!, "click")!!.let { (it as Function0<*>).invoke() }
+            finish(host.get())
+            host.get().onBackPressedDispatcher.onBackPressed()
+            assertEquals("ranking", field(host.get(), "screen"))
+            assertEquals(2, requests)
+            assertEquals(listOf("first", "second"),
+                ((property(field(host.get(), "cards")!!, "rows") as List<*>).map { property(it!!, "key") }))
+        } finally { host.pause().stop().destroy() }
+    }
+
     @Test fun televisionRankingShowsOneRefreshActionAndNoRedundantRankingButton() {
         val host = television()
         try {

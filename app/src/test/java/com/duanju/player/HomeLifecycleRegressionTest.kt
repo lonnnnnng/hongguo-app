@@ -50,7 +50,6 @@ class HomeLifecycleRegressionTest {
 
             listOf(R.id.nav_item_history, R.id.nav_item_ranking, R.id.nav_item_settings, R.id.nav_item_ranking).forEach { id ->
                 activity.findViewById<View>(id).performClick()
-                activity.supportFragmentManager.executePendingTransactions()
             }
             controller.pause().stop().start().resume().visible()
             controller.pause().resume()

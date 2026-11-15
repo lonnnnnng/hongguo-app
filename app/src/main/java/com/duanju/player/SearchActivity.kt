@@ -290,6 +290,9 @@ class SearchActivity : AppCompatActivity() {
         suggestionFuture?.cancel(true)
         suggestionCancellation = null
         main.removeCallbacks(suggestionDebounce)
+        // long: 新关键词尚未返回前，旧词条不能覆盖用户刚输入的搜索意图。
+        suggestionAdapter.submit(emptyList())
+        suggestionList.visibility = View.GONE
         // long: 输入防抖 250ms，避免每个按键都打一次联想接口。
         main.postDelayed(suggestionDebounce, 250)
     }

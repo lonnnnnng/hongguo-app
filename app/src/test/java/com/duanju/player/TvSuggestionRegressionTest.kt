@@ -89,4 +89,22 @@ class TvSuggestionRegressionTest {
             assertEquals(View.GONE, row.visibility)
         } finally { host.pause().stop().destroy() }
     }
+
+    @Test fun changingKeywordRemovesOldChipsBeforeNewRequestRuns() {
+        val host = Robolectric.buildActivity(TvActivity::class.java)
+        val activity = host.get()
+        activity.rankingLoader = { _, _, _ -> RankingPage(emptyList(), emptyList(), null) }
+        activity.suggestionsLoader = { _, _ -> listOf(SearchSuggestion("旧候选", "short_play_name")) }
+        activity.searchLoader = { _, _, _ -> SearchPage(emptyList(), null) }
+        try {
+            host.setup(); finish(activity); click(activity, "搜索"); finish(activity)
+            val input = views(activity.window.decorView).filterIsInstance<EditText>().first()
+            val row = field(activity, "suggestionRow") as View
+            input.setText("旧"); waitDebounce(activity)
+            assertEquals(View.VISIBLE, row.visibility)
+            input.setText("新")
+            assertEquals(View.GONE, row.visibility)
+            assertFalse(views(row).filterIsInstance<TextView>().any { it.text == "旧候选" })
+        } finally { host.pause().stop().destroy() }
+    }
 }

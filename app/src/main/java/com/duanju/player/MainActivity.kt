@@ -83,7 +83,8 @@ class MainActivity : AppCompatActivity() {
         } else {
             transaction.add(R.id.container, target, tag)
         }
-        transaction.commit()
+        // long: 同一主线程短时间连续切换时先落地当前事务，避免 FragmentManager 尚未登记目标页而重复 add。
+        transaction.commitNow()
         currentTag = tag
         renderNav(tag)
     }
