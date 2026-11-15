@@ -20,7 +20,8 @@
 - 单元测试：222 项，0 失败、0 错误，9 项联网探针默认跳过。
 - Debug Lint：0 错误、215 条警告；Debug 双 ABI 构建通过。
 - 发布工具：9 项单测通过，`tools/release.py check` 通过。
-- Release 构建、签名、双 ABI 资产与源码归档校验：待完成。
+- 正式 Release 构建通过；双 ABI APK 的签名、包名、版本、提交和原生库校验通过。
+- 发布资产包含两个 APK、源码归档、GPL 文本和 SHA-256 清单；`tools/release.py verify` 校验通过。
 - 手机真机：Redmi Note 8 Pro（`wsvwypiz7xwslvl7`，Android API 36、arm64-v8a）；电视端不在本次验收范围内。
 - 安装 v0.1.53 后本机身份注册与榜单请求均返回 HTTP 200。
 - 输入 `3d` 后展示 10 条联想；搜索和详情请求返回 HTTP 200。
