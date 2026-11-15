@@ -196,6 +196,19 @@
             android:textColor="@color/choice_selected_foreground"
             android:visibility="gone" />
         </LinearLayout>
+
+        <!-- 搜索联想：输入时覆盖在历史/结果之上，提交或清空后隐藏 -->
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/search_suggestion_list"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginHorizontal="16dp"
+            android:background="@drawable/bg_settings_card"
+            android:clipToPadding="false"
+            android:elevation="8dp"
+            android:paddingVertical="4dp"
+            android:scrollbars="none"
+            android:visibility="gone" />
     </FrameLayout>
     <TextView
         android:id="@+id/search_feedback"

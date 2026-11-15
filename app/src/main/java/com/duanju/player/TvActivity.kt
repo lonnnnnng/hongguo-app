@@ -42,9 +42,18 @@ class TvActivity : AppCompatActivity() {
     private var retryButton: View? = null
     private var loading = false
     private var focusKey: String? = null
+    private var suggestionRow: android.widget.HorizontalScrollView? = null
+    private var suggestionBox: LinearLayout? = null
+    private var suggestionAction: ((SearchSuggestion) -> Unit)? = null
+    private var suggestionCancellation: TaskCancellation? = null
+    private var suggestionQuery = ""
+    private var searchSubmitted = false
+    private val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val suggestionDebounce = Runnable { fetchSuggestions() }
     private val cards = Cards()
     internal var rankingLoader: (RankingSelection, RankingCursor?, TaskCancellation) -> RankingPage = { s, c, t -> NewApiClient.rankingPage(s, c, t) }
     internal var searchLoader: (String, SearchCursor?, TaskCancellation) -> SearchPage = { k, c, t -> NewApiClient.searchPage(k, c, t) }
+    internal var suggestionsLoader: (String, TaskCancellation) -> List<SearchSuggestion> = { k, t -> NewApiClient.suggestions(k, t) }
     internal var detailLoader: (String, TaskCancellation) -> DirectClient.SeriesDetail = { id, t -> NewApiClient.detail(id, "", "", t) }
     internal var seasonsLoader: (DirectClient.SeriesDetail, TaskCancellation) -> List<SeriesAggregator.Season> = { d, t -> NewApiClient.seasons(d.id, "", "", d, t) }
 
@@ -87,6 +96,8 @@ class TvActivity : AppCompatActivity() {
     }
 
     private fun reset(name: String) {
+        clearSuggestions()
+        suggestionRow = null; suggestionBox = null; suggestionAction = null; searchSubmitted = false
         task.cancel(); task = TaskCancellation(); generation++
         screen = name; activeDetail = null; loading = false; retryButton = null; content.removeAllViews(); status.text = ""
         headerFilters.removeAllViews()
@@ -207,6 +218,8 @@ class TvActivity : AppCompatActivity() {
         fun submit() {
             val query = input.text.toString().trim()
             if (query.isEmpty() || query.length > 100) { input.error = "请输入1至100字的关键词"; return }
+            searchSubmitted = true
+            clearSuggestions()
             keyword = query; searchCursor = null
             SearchHistoryStore.add(this, keyword)
             (getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager).hideSoftInputFromWindow(input.windowToken, 0)
@@ -223,12 +236,88 @@ class TvActivity : AppCompatActivity() {
                     task.cancel(); generation++; loading = false; searchCursor = null
                     keyword = s.toString().trim(); cards.rows.clear(); cards.refresh()
                     retryButton?.let { content.removeView(it) }; retryButton = null; status.text = ""
+                    searchSubmitted = false
                 }
+                // long: 未提交时按输入展示联想；提交后不再覆盖结果网格。
+                val text = s?.toString()?.trim().orEmpty()
+                if (text.isEmpty() || searchSubmitted) clearSuggestions() else requestSuggestions(text)
             }
         })
-        content.addView(bar); attachGrid(); input.requestFocus()
+        val suggestions = android.widget.HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            visibility = View.GONE
+        }
+        val chips = row().apply { setPadding(dp(4), 0, dp(4), dp(4)) }
+        suggestions.addView(chips)
+        suggestionRow = suggestions
+        suggestionBox = chips
+        suggestionAction = { suggestion ->
+            input.setText(suggestion.name)
+            input.setSelection(suggestion.name.length)
+            clearSuggestions()
+            submit()
+        }
+        content.addView(bar)
+        content.addView(suggestions)
+        attachGrid(); input.requestFocus()
+        searchSubmitted = keyword.isNotEmpty()
         if (keyword.isNotEmpty()) page(null)
     }
+    private fun requestSuggestions(query: String) {
+        if (query.isEmpty() || query.length > 100) {
+            clearSuggestions()
+            return
+        }
+        if (query == suggestionQuery && suggestionRow?.visibility == View.VISIBLE) return
+        suggestionQuery = query
+        suggestionCancellation?.cancel()
+        suggestionCancellation = null
+        mainHandler.removeCallbacks(suggestionDebounce)
+        // long: 电视端与手机一致做 250ms 防抖，避免逐字触发联想接口。
+        mainHandler.postDelayed(suggestionDebounce, 250)
+    }
+
+    private fun fetchSuggestions() {
+        val query = suggestionQuery
+        if (query.isEmpty()) return
+        val cancellation = TaskCancellation()
+        suggestionCancellation = cancellation
+        executor.submit {
+            val items = runCatching { suggestionsLoader(query, cancellation) }.getOrElse { emptyList() }
+            runOnUiThread {
+                if (isDestroyed || isFinishing || cancellation.isCancelled ||
+                    suggestionCancellation !== cancellation) return@runOnUiThread
+                if (screen != "search" || suggestionQuery != query) return@runOnUiThread
+                renderSuggestions(items)
+            }
+        }
+    }
+
+    private fun renderSuggestions(items: List<SearchSuggestion>) {
+        val box = suggestionBox ?: return
+        val row = suggestionRow ?: return
+        box.removeAllViews()
+        if (items.isEmpty()) {
+            row.visibility = View.GONE
+            return
+        }
+        items.forEach { suggestion ->
+            box.addView(button(suggestion.name) { suggestionAction?.invoke(suggestion) }.apply {
+                contentDescription = "${suggestion.label}：${suggestion.name}"
+            })
+        }
+        row.visibility = View.VISIBLE
+    }
+
+    private fun clearSuggestions() {
+        mainHandler.removeCallbacks(suggestionDebounce)
+        suggestionCancellation?.cancel()
+        suggestionCancellation = null
+        suggestionQuery = ""
+        suggestionRow?.visibility = View.GONE
+        suggestionBox?.removeAllViews()
+    }
+
     private fun showHistory() {
         reset("history"); attachGrid()
         HistoryStore.list(this).forEach { h -> cards.rows += Card(h.id, h.title, h.cover, "看到第${h.episode}集", { play(h.id, h.title, h.episodes, h.cover, 0) }) }
@@ -360,5 +449,9 @@ class TvActivity : AppCompatActivity() {
         outState.putString("browseScreen", browseScreen); outState.putString("category", selection.category)
         outState.putString("board", selection.board); outState.putString("filter", selection.panelFilter)
     }
-    override fun onDestroy() { task.cancel(); executor.shutdownNow(); super.onDestroy() }
+    override fun onDestroy() {
+        mainHandler.removeCallbacksAndMessages(null)
+        suggestionCancellation?.cancel()
+        task.cancel(); executor.shutdownNow(); super.onDestroy()
+    }
 }

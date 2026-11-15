@@ -23,6 +23,7 @@ import com.duanju.player.core.nativeapi.NewApiClient
 import com.duanju.player.core.nativeapi.SearchCursor
 import com.duanju.player.core.nativeapi.SearchEntry
 import com.duanju.player.core.nativeapi.SearchPage
+import com.duanju.player.core.nativeapi.SearchSuggestion
 import java.util.concurrent.Executors
 import java.util.concurrent.Future
 
@@ -44,6 +45,8 @@ class SearchActivity : AppCompatActivity() {
     private lateinit var historyEmpty: TextView
     private lateinit var adapter: SearchResultAdapter
     private lateinit var feedback: TextView
+    private lateinit var suggestionList: RecyclerView
+    private lateinit var suggestionAdapter: SearchSuggestionAdapter
 
     private val executor = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
@@ -55,8 +58,15 @@ class SearchActivity : AppCompatActivity() {
     private var nextCursor: SearchCursor? = null
     private var restartRequired = false
     private var automaticPagingPaused = false
+    private var suggestionCancellation: TaskCancellation? = null
+    private var suggestionFuture: Future<*>? = null
+    private var suggestionQuery = ""
+    private val suggestionDebounce = Runnable { fetchSuggestions(suggestionQuery) }
     internal var searchPage: (String, SearchCursor?, TaskCancellation) -> SearchPage = { keyword, cursor, cancellation ->
         NewApiClient.searchPage(keyword, cursor, cancellation)
+    }
+    internal var suggestionsLoader: (String, TaskCancellation) -> List<SearchSuggestion> = { keyword, cancellation ->
+        NewApiClient.suggestions(keyword, cancellation)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -73,6 +83,15 @@ class SearchActivity : AppCompatActivity() {
         feedback = findViewById(R.id.search_feedback)
         feedback.setOnClickListener { if (restartRequired) search() else loadMore() }
         suggest = findViewById(R.id.search_suggest)
+        suggestionList = findViewById(R.id.search_suggestion_list)
+        suggestionAdapter = SearchSuggestionAdapter { suggestion ->
+            input.setText(suggestion.name)
+            input.setSelection(suggestion.name.length)
+            hideSuggestions()
+            search()
+        }
+        suggestionList.layoutManager = LinearLayoutManager(this)
+        suggestionList.adapter = suggestionAdapter
         historyBox = findViewById(R.id.history_words)
         historyClear = findViewById(R.id.history_clear)
         historyEmpty = findViewById(R.id.history_empty)
@@ -120,6 +139,9 @@ class SearchActivity : AppCompatActivity() {
                     retryButton.visibility = View.GONE
                     suggest.visibility = View.VISIBLE
                 }
+                // long: 只有正在编辑的关键词才请求联想；已提交的结果页不叠加下拉面板。
+                val text = s?.toString()?.trim().orEmpty()
+                if (text.isEmpty() || (submitted && text == searchKeyword)) hideSuggestions() else requestSuggestions(text)
             }
 
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
@@ -170,6 +192,7 @@ class SearchActivity : AppCompatActivity() {
             input.error = "关键词最多100个字"
             return
         }
+        hideSuggestions()
         searchCancellation?.cancel()
         searchFuture?.cancel(true)
         searchKeyword = keyword
@@ -256,6 +279,57 @@ class SearchActivity : AppCompatActivity() {
         }
     }
 
+    private fun requestSuggestions(keyword: String) {
+        if (keyword.isEmpty() || keyword.length > 100) {
+            hideSuggestions()
+            return
+        }
+        if (keyword == suggestionQuery && suggestionList.visibility == View.VISIBLE) return
+        suggestionQuery = keyword
+        suggestionCancellation?.cancel()
+        suggestionFuture?.cancel(true)
+        suggestionCancellation = null
+        main.removeCallbacks(suggestionDebounce)
+        // long: 输入防抖 250ms，避免每个按键都打一次联想接口。
+        main.postDelayed(suggestionDebounce, 250)
+    }
+
+    private fun fetchSuggestions(keyword: String) {
+        if (keyword.isEmpty()) return
+        val cancellation = TaskCancellation()
+        suggestionCancellation = cancellation
+        suggestionFuture = executor.submit {
+            val items = try {
+                suggestionsLoader(keyword, cancellation)
+            } catch (e: Exception) {
+                // long: 联想失败静默处理，不影响用户继续输入或提交搜索。
+                android.util.Log.d("SearchActivity", "联想失败", e)
+                emptyList()
+            }
+            main.post {
+                if (isFinishing || isDestroyed || cancellation.isCancelled ||
+                    suggestionCancellation !== cancellation) return@post
+                if (input.text.toString().trim() != keyword || submitted) return@post
+                if (items.isEmpty()) {
+                    hideSuggestions()
+                } else {
+                    suggestionAdapter.submit(items)
+                    suggestionList.visibility = View.VISIBLE
+                }
+            }
+        }
+    }
+
+    private fun hideSuggestions() {
+        main.removeCallbacks(suggestionDebounce)
+        suggestionCancellation?.cancel()
+        suggestionFuture?.cancel(true)
+        suggestionCancellation = null
+        suggestionQuery = ""
+        suggestionAdapter.submit(emptyList())
+        suggestionList.visibility = View.GONE
+    }
+
     private fun showFeedback(text: String, actionable: Boolean) {
         feedback.text = text
         feedback.visibility = View.VISIBLE
@@ -298,6 +372,7 @@ class SearchActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
+        hideSuggestions()
         searchCancellation?.cancel()
         searchFuture?.cancel(true)
         executor.shutdownNow()

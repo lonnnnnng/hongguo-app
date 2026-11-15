@@ -16,6 +16,8 @@ import org.json.JSONObject
 /** long: guoapp 请求方案；本机注册身份，最终 URL 与精确 body 共同参与完整签名。 */
 object NewApiClient {
     private const val HOST_B = "https://api5-normal-sinfonlineb.fqnovel.com"
+    // long: 联想接口独立域名且不签名；带 www 会 301，直接用裸域省一次跳转。
+    private const val SUGGEST_URL = "https://hongguoduanju.com/incent_resource/suggestion"
     internal var openConnection: (URL) -> HttpURLConnection = { it.openConnection() as HttpURLConnection }
     internal var diagnosticLogger: (String) -> Unit = { Log.w("NewApiClient", it) }
     @Volatile internal var configuredProfile: NativeApiProfile? = null
@@ -124,6 +126,63 @@ object NewApiClient {
             params["passback"] = it.passback
         }
         return SearchResponse.parse(call("/reading/bookapi/search/tab/v/", params, null, "", "", cancellation), q, cursor)
+    }
+
+    /**
+     * long: 搜索联想为公开接口，不需要设备身份与签名；失败只影响联想面板，不影响正式搜索。
+     * 上游参考 Xanerix/guoapp 的 provider_hongguo_suggestions.go。
+     */
+    fun suggestions(query: String, cancellation: TaskCancellation? = null): List<SearchSuggestion> {
+        val q = query.trim()
+        if (q.isEmpty() || q.length > 100) return emptyList()
+        val url = "$SUGGEST_URL?app_id=8662&query=${java.net.URLEncoder.encode(q, "UTF-8")}&count=${SearchSuggestions.LIMIT}"
+        var opened: HttpURLConnection? = null
+        var registration: java.io.Closeable? = null
+        var deadline: java.util.concurrent.ScheduledFuture<*>? = null
+        try {
+            cancellation?.check()
+            val connection = openConnection(URL(url)).also { opened = it }
+            connection.connectTimeout = 5_000
+            connection.readTimeout = 5_000
+            connection.instanceFollowRedirects = false
+            connection.useCaches = false
+            connection.requestMethod = "GET"
+            connection.setRequestProperty("User-Agent", GuoAppProfile.USER_AGENT)
+            connection.setRequestProperty("Referer", "https://hongguoduanju.com/")
+            connection.setRequestProperty("Accept", "application/json")
+            connection.setRequestProperty("Accept-Language", "zh-CN,zh;q=0.9")
+            connection.setRequestProperty("Accept-Encoding", "identity")
+            registration = cancellation?.onCancel { connection.disconnect() }
+            deadline = requestTimer.schedule({ connection.disconnect() }, 8, java.util.concurrent.TimeUnit.SECONDS)
+            val status = connection.responseCode
+            if (status !in 200..299) throw ApiException("搜索联想 HTTP $status", ApiException.Kind.HTTP, httpStatus = status)
+            val bytes = connection.inputStream.use { input ->
+                val output = java.io.ByteArrayOutputStream()
+                val buffer = ByteArray(8192)
+                while (true) {
+                    cancellation?.check()
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    // long: 联想响应只需词条，限制体积避免异常响应拖慢输入。
+                    if (output.size() + count > 256 * 1024) return emptyList()
+                    output.write(buffer, 0, count)
+                }
+                output.toByteArray()
+            }
+            if (bytes.isEmpty()) return emptyList()
+            return SearchSuggestions.parse(String(bytes, Charsets.UTF_8))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: ApiException) {
+            throw e
+        } catch (e: IOException) {
+            cancellation?.check()
+            throw ApiException("搜索联想网络失败", ApiException.Kind.NETWORK, e)
+        } finally {
+            deadline?.cancel(false)
+            registration?.close()
+            opened?.disconnect()
+        }
     }
 
     fun detail(seriesId: String, deviceId: String, installId: String, cancellation: TaskCancellation? = null): DirectClient.SeriesDetail {

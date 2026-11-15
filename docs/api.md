@@ -27,6 +27,7 @@
 | 设备注册 | POST | `https://log.snssdk.com/service/2/device_register/` | `registerDevice()` |
 | 榜单 | GET | `https://api5-normal-sinfonlineb.fqnovel.com/reading/bookapi/bookmall/cell/change/v/` | `rankingPage()` |
 | 搜索 | GET | `https://api5-normal-sinfonlineb.fqnovel.com/reading/bookapi/search/tab/v/` | `searchPage()` |
+| 搜索联想 | GET | `https://hongguoduanju.com/incent_resource/suggestion?app_id=8662&query=<词>&count=10` | `suggestions()` |
 | 剧集详情 | POST | `https://api5-normal-sinfonlineb.fqnovel.com/novel/player/video_detail/v1/` | `detail()` |
 | 系列关系 | GET | `https://api5-normal-sinfonlineb.fqnovel.com/reading/bookapi/plan/v/` | `seasons()` |
 | 播放模型 | POST | `https://api5-normal-sinfonlineb.fqnovel.com/novel/player/video_model/v1/` | `playback()` |
@@ -35,7 +36,13 @@
 | 首页分类流 | POST | `https://api5-normal-sinfonlineb.fqnovel.com/reading/distribution/category/landpage/v/` | `home()`（历史页 `LibraryFragment` 使用） |
 | 网页上线时间 | GET | `https://hongguoduanju.com/detail?series_id=<id>` | `HongguoWeb.releaseDate()` |
 
-榜单、搜索、系列为 GET + query；详情、播放模型、注册为 POST + JSON body。兼容播放模型返回的 `fallback_api` 必须通过 `https://vas-lf-x.snssdk.com/video/fplay/` 且无 userinfo，否则按结构错误拒绝。
+榜单、搜索、系列为 GET + query；详情、播放模型、注册为 POST + JSON body。搜索联想是唯一不签名、不需要设备身份的接口，独立域名、独立超时（连接/读取 5 秒、整体 8 秒、响应上限 256 KiB），失败只隐藏联想面板，不影响正式搜索。手机端与电视端共用该接口和解析：手机在搜索页以覆盖列表展示，电视端在输入框下方以横向词条条展示，方向键选择、确认键填入并发起搜索。兼容播放模型返回的 `fallback_api` 必须通过 `https://vas-lf-x.snssdk.com/video/fplay/` 且无 userinfo，否则按结构错误拒绝。
+
+## 搜索联想
+
+`NewApiClient.suggestions()` 请求 `https://hongguoduanju.com/incent_resource/suggestion`，参数 `app_id=8662`、`query`、`count=10`；带 `www` 会 301，直接用裸域。响应为 `suggest_list`（也可能在 `data.suggest_list`），`SearchSuggestions.parse()` 只保留 `short_play_name`、`short_play_category`、`common_query`、`actor_name`、`short_play_actor` 五类词条，按名称去重、合并连续空白、最多 10 条；`title`、`video_topic`、`short_play_role` 在 `tab_type=29` 下通常无结果，直接丢弃。
+
+UI 侧输入防抖 250ms，只对正在编辑的关键词请求；提交搜索、清空输入或面板失焦时取消在途请求。词条标签：短剧 / 热搜 / 题材 / 演员。
 
 ## 请求签名
 
