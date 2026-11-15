@@ -1,8 +1,8 @@
 # 对应源码构建与安装
 
-本源码包对应 hongguo-app v0.1.51 / versionCode 37 和同名 Release 的两个 APK：`arm64-v8a` 面向手机，`armeabi-v7a` 面向 32 位投影仪/电视盒子。包含本项目的 JNI/Java/Kotlin 层、固定版本完整 librempeg 源码、Mbed TLS 3.6.7 官方源码归档及全部项目补丁。源仓库继续保持私有。
+本源码包对应 hongguo-app v0.1.52 / versionCode 38 和同名 Release 的两个 APK：`arm64-v8a` 面向手机，`armeabi-v7a` 面向 32 位投影仪/电视盒子。包含本项目的 JNI/Java/Kotlin 层、固定版本完整 librempeg 源码、Mbed TLS 3.6.7 官方源码归档及全部项目补丁。源仓库继续保持私有。
 
-变更与验收见 [v0.1.51 发布记录](docs/release-v0.1.51.md)，历史版本见 [历史发布记录](docs/releases-history.md)，当前接口与架构见 [接口与签名](docs/api.md)、[技术架构](docs/architecture.md)。
+变更与验收见 [v0.1.52 发布记录](docs/release-v0.1.52.md)，历史版本见 [历史发布记录](docs/releases-history.md)，当前接口与架构见 [接口与签名](docs/api.md)、[技术架构](docs/architecture.md)。
 
 原始固定 librempeg 保持不修改，构建时在隔离副本应用 `tools/native/patches/`。`vendor/mbedtls-3.6.7.tar.bz2` 供构建离线读取，并由脚本核对固定 SHA-256。源码归档内 `SOURCE_REVISION.txt` 记录本项目及原生依赖版本。
 

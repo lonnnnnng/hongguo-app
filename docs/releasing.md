@@ -26,7 +26,7 @@ Debug 输出为 `app/build/outputs/apk/debug/app-debug.apk`。Release 按 ABI �
 ## 当前发布方式
 
 - 发布到私有 `hongguo-app` 仓库，包含两个架构的正式签名 APK、对应源码归档与 SHA-256 清单。
-- 版本 `0.1.51` / versionCode `37`，保持 `com.duanju.player` 和原正式签名；`arm64-v8a` 包面向手机，`armeabi-v7a` 包面向 32 位投影仪/电视盒子，功能与包名一致。电视/投影仪适配边界见 [television.md](television.md) 与 [release-v0.1.51.md](release-v0.1.51.md)。
+- 版本 `0.1.52` / versionCode `38`，保持 `com.duanju.player` 和原正式签名；`arm64-v8a` 包面向手机，`armeabi-v7a` 包面向 32 位投影仪/电视盒子，功能与包名一致。电视/投影仪适配边界见 [television.md](television.md) 与 [release-v0.1.52.md](release-v0.1.52.md)。
 - 当前版本使用本机注册身份，APK 校验拒绝旧 `assets/native-api-profile.json`；源码中的历史测试 profile 保留研究用途。此前发布版本的内置行为以对应发布记录为准。
 - 常规发布前运行单测、Debug Lint、Debug/Release 构建，并核对签名证书。v0.1.50 在 Formovie Olaf 系列投影仪验证电视首页、遥控器播放器和 ARMv7 HEVC/AAC 实际播放；自 v0.1.51 起发布工具分别复核两个单 ABI APK 的签名、原生库、提交和源码资产一致性。
 - 对应源码归档还包含 `vendor/librempeg/` 的固定版本源码及独立 Git 元数据，可直接执行 `python3 tools/native/build_bvc2.py --source vendor/librempeg` 重建。源码包中的 `SOURCE_BUILD.md` 记录构建与安装步骤。
