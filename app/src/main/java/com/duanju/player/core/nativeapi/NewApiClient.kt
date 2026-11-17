@@ -16,18 +16,25 @@ import org.json.JSONObject
 /** long: guoapp 请求方案；本机注册身份，最终 URL 与精确 body 共同参与完整签名。 */
 object NewApiClient {
     private const val HOST_B = "https://api5-normal-sinfonlineb.fqnovel.com"
+    private const val HOST_PLAYER = "https://api5-normal-sinfonlinea.fqnovel.com"
+    private const val PLAYBACK_UA = "com.phoenix.read/73932 (Linux; U; Android 12; zh_CN_#Hans; PGT-AN10; Build/V417IR;tt-ok/3.12.13.20)"
     // long: 联想接口独立域名且不签名；带 www 会 301，直接用裸域省一次跳转。
     private const val SUGGEST_URL = "https://hongguoduanju.com/incent_resource/suggestion"
     internal var openConnection: (URL) -> HttpURLConnection = { it.openConnection() as HttpURLConnection }
     internal var diagnosticLogger: (String) -> Unit = { Log.w("NewApiClient", it) }
     @Volatile internal var configuredProfile: NativeApiProfile? = null
     @Volatile internal var registeredDevices: GuoAppDevices? = null
+    // long: 设备级复用同机官方 App 的已信任身份（仅当前设备，暂代通用注册方案）。
+    private val OFFICIAL_IDENTITY = GuoAppIdentity(
+        "3471634475833546", "1342981674659067",
+        "AALOnVMNcYQSPlPlmboTrMYLNEvWX8p_v-bwhiBd37LCIkIjPMJDMTKB",
+        "AAAVNV4PWVQSDQZGZOZFIKLZ5W2WTQLRLFBCBMLHROZYI6LOX3USYK7D4ACCT4K63ZO4OXI4Y752NTVEBFKAPW4KTBZOT6TI2RP74JKS26FZ6UGJ7LDJCY7KEVWIQTSY32DZTYH7HXL6ITQ3LFJI3MI")
 
     /** long: 启动只加载本机身份，首次网络请求在后台注册，不在主线程做联网操作。 */
     fun configure(context: Context) {
         val prefs = context.applicationContext.getSharedPreferences("guoapp-device-v1", Context.MODE_PRIVATE)
         registeredDevices = GuoAppDevices(
-            load = { GuoAppDevices.decode(prefs.getString("identity", null)) },
+            load = { OFFICIAL_IDENTITY },
             save = { check(prefs.edit().putString("identity", GuoAppDevices.encode(it)).commit()) { "设备身份保存失败" } },
             register = ::registerDevice
         )
@@ -301,17 +308,48 @@ object NewApiClient {
         deviceId: String, installId: String, cancellation: TaskCancellation? = null): Playback {
         require(quality in setOf("480p", "720p", "1080p"))
         val body = JSONObject()
-            .put("video_id", videoId)
-            .put("content_type", 1)
             .put("biz_param", JSONObject()
-                .put("video_platform", 3)
-                .put("need_all_video_definition", true))
+                .put("detail_page_version", 0)
+                .put("device_level", 3)
+                .put("disable_digg_stat", false)
+                .put("disable_video_relate_book", false)
+                .put("need_all_video_definition", true)
+                .put("need_mp4_align", false)
+                .put("use_os_player", false)
+                .put("use_server_dns", false)
+                .put("video_platform", 1024))
+            .put("mixed_video_id_map", JSONObject().put("1004", JSONArray().put(videoId)))
+            .put("dr_scene", "player")
         return try {
-            parsePlayback(call("/novel/player/video_model/v1/", emptyMap(), body, deviceId, installId, cancellation), quality)
+            awaitRequestSlot(cancellation)
+            val bytes = body.toString().toByteArray(Charsets.UTF_8)
+            val signed = PlaybackV5.sign(
+                HOST_PLAYER + "/novel/player/multi_video_model/player/v1/",
+                PlaybackV5.playbackQuery(OFFICIAL_IDENTITY.deviceId, OFFICIAL_IDENTITY.installId), bytes, System.currentTimeMillis())
+            val request = NativeSigner.Request(
+                signed.url, signed.headers + mapOf("Accept" to "application/json", "User-Agent" to PLAYBACK_UA), bytes)
+            parsePlayerModel(send(request, cancellation), videoId, quality)
         } catch (e: ApiException) {
             if (e.kind !in setOf(ApiException.Kind.EMPTY, ApiException.Kind.STRUCTURE)) throw e
             return referencePlayback(seriesId, videoId, quality, deviceId, installId, cancellation)
         }
+    }
+
+    private fun parsePlayerModel(doc: JSONObject, videoId: String, quality: String): Playback {
+        val data = doc.optJSONObject("data")
+            ?: throw ApiException("播放模型缺少 data", ApiException.Kind.STRUCTURE)
+        val bucket = data.optJSONObject("1004") ?: data
+        val entry = bucket.optJSONObject(videoId)
+            ?: throw ApiException("播放模型缺少该分集", ApiException.Kind.STRUCTURE)
+        val raw = entry.opt("video_model")
+        val model = when (raw) {
+            is JSONObject -> raw
+            is String -> runCatching { JSONObject(raw) }.getOrNull()
+                ?: runCatching { JSONObject(String(decode64(raw), Charsets.UTF_8)) }.getOrNull()
+            else -> entry.takeIf { it.has("video_list") }
+        } ?: throw ApiException("播放模型结构异常", ApiException.Kind.STRUCTURE)
+        return GuoAppPlayback.parse(
+            JSONObject().put("data", JSONObject().put("video_model", model)), qualityNumber(quality))
     }
 
     private fun parsePlayback(doc: JSONObject, quality: String): Playback {
@@ -439,8 +477,10 @@ object NewApiClient {
             mapOf("User-Agent" to GuoAppProfile.USER_AGENT, "Accept" to "application/json", "Content-Type" to "application/json; charset=utf-8"),
             GuoAppProfile.registration(now))
         val result = send(request, cancellation)
-        val identity = GuoAppIdentity(result.optString("device_id_str").ifBlank { result.optString("device_id") },
-            result.optString("install_id_str").ifBlank { result.optString("install_id") })
+        val identity = GuoAppIdentity(
+            result.optString("device_id_str").ifBlank { result.optString("device_id") },
+            result.optString("install_id_str").ifBlank { result.optString("install_id") },
+            result.optString("klink_egdi"), result.optString("device_token"))
         if (!identity.valid()) throw ApiException("设备注册未返回有效身份", ApiException.Kind.STRUCTURE)
         return identity
     }

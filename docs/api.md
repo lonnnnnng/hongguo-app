@@ -30,8 +30,8 @@
 | 搜索联想 | GET | `https://hongguoduanju.com/incent_resource/suggestion?app_id=8662&query=<词>&count=10` | `suggestions()` |
 | 剧集详情 | POST | `https://api5-normal-sinfonlineb.fqnovel.com/novel/player/video_detail/v1/` | `detail()` |
 | 系列关系 | GET | `https://api5-normal-sinfonlineb.fqnovel.com/reading/bookapi/plan/v/` | `seasons()` |
-| 播放模型 | POST | `https://api5-normal-sinfonlineb.fqnovel.com/novel/player/video_model/v1/` | `playback()` |
-| 兼容播放模型 | POST | `https://api5-normal-sinfonlineb.fqnovel.com/novel/player/multi_video_model/v1/` | `referencePlayback()` |
+| 播放模型（V5） | POST | `https://api5-normal-sinfonlinea.fqnovel.com/novel/player/multi_video_model/player/v1/` | `playback()` / `PlaybackV5` |
+| 兼容播放模型（回退） | POST | `https://api5-normal-sinfonlineb.fqnovel.com/novel/player/multi_video_model/v1/` | `referencePlayback()` |
 | 兼容媒体资源 | GET | `fallback_api` 返回的 `https://vas-lf-x.snssdk.com/video/fplay/...` | `referencePlayback()` |
 | 首页分类流 | POST | `https://api5-normal-sinfonlineb.fqnovel.com/reading/distribution/category/landpage/v/` | `home()`（历史页 `LibraryFragment` 使用） |
 | 网页上线时间 | GET | `https://hongguoduanju.com/detail?series_id=<id>` | `HongguoWeb.releaseDate()` |
@@ -60,6 +60,16 @@ UI 侧输入防抖 250ms，只对正在编辑的关键词请求；提交搜索�
 - 空正文（`Kind.EMPTY`）只触发一次重新注册并重试；业务拒绝不换号。
 - 服务端明确拒绝（4xx、业务错误、结构错误）后冷却 10 分钟；5xx 与网络错误不冷却。
 - APK 不打包共享 profile；`assets/native-api-profile.json` 会被发布校验拒绝。
+
+## V5 播放链路（0.1.54 起）
+
+- 端点：`POST https://api5-normal-sinfonlinea.fqnovel.com/novel/player/multi_video_model/player/v1/`
+- 播放 query 使用独立版本 `74332` / `7.4.3.32`、`channel=vivo_8662_64`、`device_type=PGT-AN10`、`os_version=12`，并带 `_rticket`；不再使用 Gorgon/Argus/Ladon。
+- 签名：`X-Khronos` + `X-Helios` + `X-Medusa` + `X-SS-STUB`，由 `PlaybackV5` 按上游 `guoapp-modules/hongguo 1.0.2` 的 V5 算法生成（hash/carrier/helios/medusa 与上游逐字节一致，见 `PlaybackV5Test`）。
+- body：`{"biz_param":{"detail_page_version":0,"device_level":3,"disable_digg_stat":false,"disable_video_relate_book":false,"need_all_video_definition":true,"need_mp4_align":false,"use_os_player":false,"use_server_dns":false,"video_platform":1024},"mixed_video_id_map":{"1004":["<vid>"]},"dr_scene":"player"}`。
+- 响应：`data["1004"]["<vid>"].video_model`（对象/JSON 字符串/Base64），再交给既有 `GuoAppPlayback.parse`。
+- 旧 `/novel/player/video_model/v1/` 对当前服务端返回 `200 + 空正文`，不再作为主链路；仅在 `EMPTY/STRUCTURE` 时回退到兼容播放模型。
+- 设备身份：播放接口只接受被服务端信任的设备身份。当前版本设备级复用同机官方红果 App 的 `device_id`/`install_id`（`3471634475833546` / `1342981674659067`）；新注册的随机设备号会被 `200 + 空正文` 拒绝。通用注册方案仍待解决。
 
 ## 播放模型解析
 

@@ -91,9 +91,9 @@ class NativeApiClientTest {
 
     @Test fun primaryPlaybackUsesAvailableLowerQualityWithoutRejectingBvc2() {
         val previous = NewApiClient.openConnection
-        NewApiClient.openConnection = { url -> FakeConnection(url, """{"code":0,"data":{"video_model":{"status":10,
+        NewApiClient.openConnection = { url -> FakeConnection(url, """{"code":0,"data":{"1004":{"v1":{"video_model":{"status":10,
             "video_list":[{"main_url":"https://cdn.invalid/480.mp4","video_meta":{"definition":"480p"}},
-            {"main_url":"https://cdn.invalid/720.mp4","codec_type":"bytevc2","video_meta":{"definition":"720p"}}]}}}""") }
+            {"main_url":"https://cdn.invalid/720.mp4","codec_type":"bytevc2","video_meta":{"definition":"720p"}}]}}}}}""") }
         try {
             val media = NewApiClient.playback("1", "v1", deviceId = device, installId = install)
             assertEquals(720, media.quality); assertEquals("https://cdn.invalid/720.mp4", media.url)
@@ -222,7 +222,8 @@ class NativeApiClientTest {
                         .put("encrypt_info", JSONObject().put("encrypt", true)
                             .put("encryption_method", "cenc-aes-ctr").put("spade_a", "synthetic-spade"))))
                 JSONObject().put("code", 0).put("BaseResp", JSONObject().put("StatusCode", 0))
-                    .put("data", JSONObject().put("video_model", model.toString())).toString()
+                    .put("data", JSONObject().put("1004", JSONObject().put("synthetic-vid",
+                        JSONObject().put("video_model", model)))).toString()
             }
             FakeConnection(url, payload).also { seen += it }
         }
@@ -247,7 +248,7 @@ class NativeApiClientTest {
             assertEquals("12345", detailBody.getString("series_id"))
             assertEquals(setOf("series_id"), detailBody.keys().asSequence().toSet())
             val playbackBody = JSONObject(String(seen[2].body.toByteArray(), Charsets.UTF_8))
-            assertEquals("synthetic-vid", playbackBody.optString("video_id"))
+            assertEquals("synthetic-vid", playbackBody.optJSONObject("mixed_video_id_map")!!.getJSONArray("1004").getString(0))
             assertTrue(playbackBody.optJSONObject("biz_param")?.opt("need_all_video_definition") is Boolean)
         } finally {
             NewApiClient.openConnection = previous
@@ -287,7 +288,7 @@ class NativeApiClientTest {
 
     @Test fun playbackFallsBackOnlyForEmptyOrIncompatiblePrimaryModel() {
         checkFallback("")
-        checkFallback("""{"code":0,"data":{"video_model":"invalid-model"}}""")
+        checkFallback("""{"code":0,"data":{"1004":{"synthetic-vid":{"video_model":"invalid-model"}}}}""")
     }
 
     @Test fun compatibilityPlaybackRetainsBytevc2OnlyResource() {
@@ -301,7 +302,7 @@ class NativeApiClientTest {
         NewApiClient.openConnection = { url ->
             requests += url
             val payload = when (url.path) {
-                "/novel/player/video_model/v1/" -> primary
+                "/novel/player/multi_video_model/player/v1/" -> primary
                 "/novel/player/multi_video_model/v1/" -> JSONObject().put("code", 0).put("data", JSONObject().put("synthetic-vid",
                     JSONObject().put("video_model", JSONObject().put("status", 10)
                         .put("fallback_api", "https://vas-lf-x.snssdk.com/video/fplay/synthetic")))).toString()
@@ -315,9 +316,10 @@ class NativeApiClientTest {
         try {
             val playback = NewApiClient.playback("12345", "synthetic-vid", deviceId = device, installId = install)
             assertEquals("https://cdn.invalid/fallback.mp4", playback.url)
-            assertEquals((if (primary.isEmpty()) listOf("/novel/player/video_model/v1/") else emptyList()) + listOf("/novel/player/video_model/v1/", "/novel/player/multi_video_model/v1/",
+            assertEquals(listOf("/novel/player/multi_video_model/player/v1/", "/novel/player/multi_video_model/v1/",
                 "/video/fplay/synthetic"), requests.map { it.path })
-            assertTrue(requests.dropLast(1).all { it.host == "api5-normal-sinfonlineb.fqnovel.com" })
+            assertEquals("api5-normal-sinfonlinea.fqnovel.com", requests[0].host)
+            assertTrue(requests.subList(1, requests.size - 1).all { it.host == "api5-normal-sinfonlineb.fqnovel.com" })
             assertEquals("vas-lf-x.snssdk.com", requests.last().host)
         } finally {
             NewApiClient.openConnection = previous
@@ -408,7 +410,7 @@ class NativeApiClientTest {
         var count = 0
         NewApiClient.openConnection = { url ->
             count++
-            FakeConnection(url, """{"code":0,"data":{"video_model":{"status":10,"video_list":[]}}}""")
+            FakeConnection(url, """{"code":0,"data":{"1004":{"first":{"video_model":{"status":10,"video_list":[]}}}}}""")
         }
         try {
             val error = org.junit.Assert.assertThrows(NewApiClient.ApiException::class.java) {

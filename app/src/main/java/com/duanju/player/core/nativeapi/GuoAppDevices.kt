@@ -8,7 +8,8 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.locks.ReentrantLock
 import org.json.JSONObject
 
-internal data class GuoAppIdentity(val deviceId: String, val installId: String) {
+internal data class GuoAppIdentity(val deviceId: String, val installId: String,
+    val klink: String = "", val token: String = "") {
     fun valid(): Boolean = listOf(deviceId, installId).all { it.matches(Regex("[0-9]{1,32}")) && it.any { c -> c != '0' } }
 }
 
@@ -70,10 +71,12 @@ internal class GuoAppDevices(
         fun decode(text: String?): GuoAppIdentity? = runCatching {
             val json = JSONObject(text ?: return null)
             if (json.optInt("schema") != 1) return null
-            GuoAppIdentity(json.getString("device_id"), json.getString("iid")).takeIf { it.valid() }
+            GuoAppIdentity(json.getString("device_id"), json.getString("iid"),
+                json.optString("klink"), json.optString("token")).takeIf { it.valid() }
         }.getOrNull()
 
         fun encode(identity: GuoAppIdentity): String = JSONObject().put("schema", 1)
-            .put("device_id", identity.deviceId).put("iid", identity.installId).toString()
+            .put("device_id", identity.deviceId).put("iid", identity.installId)
+            .put("klink", identity.klink).put("token", identity.token).toString()
     }
 }
