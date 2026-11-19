@@ -55,9 +55,10 @@ UI 侧输入防抖 250ms，只对正在编辑的关键词请求；提交搜索�
 
 ## 设备身份
 
-- 首次需要身份时调用注册接口，返回 `device_id` / `install_id`；两者必须是 1～32 位数字且不能全为 0。
-- 身份以 `schema=1` 的 JSON 保存在 `SharedPreferences("guoapp-device-v1")`，键为 `identity`；保存成功后才发布给并发请求。
-- 空正文（`Kind.EMPTY`）只触发一次重新注册并重试；业务拒绝不换号。
+- 与 guoapp 一致的主/辅双身份：首次需要身份时调用注册接口，返回 `device_id` / `install_id`；两者必须是 1～32 位数字且不能全为 0。
+- 身份以 `schema=2` 的 JSON 保存在 `SharedPreferences("guoapp-device-v2")` 键 `identity`（`primary`/`helper` 两槽）；旧 `schema=1` 单身份格式升级迁移为主身份；保存成功后才发布给并发请求。
+- 通用请求只用主身份；取流失败时依次换辅助身份、轮换新注册的辅助设备重试（与 guoapp `appMedia` 一致的三 lane）。
+- 空正文（`Kind.EMPTY`）触发设备轮换重试，每条 lane 最多 3 次；业务拒绝不换号。
 - 服务端明确拒绝（4xx、业务错误、结构错误）后冷却 10 分钟；5xx 与网络错误不冷却。
 - APK 不打包共享 profile；`assets/native-api-profile.json` 会被发布校验拒绝。
 
@@ -69,7 +70,7 @@ UI 侧输入防抖 250ms，只对正在编辑的关键词请求；提交搜索�
 - body：`{"biz_param":{"detail_page_version":0,"device_level":3,"disable_digg_stat":false,"disable_video_relate_book":false,"need_all_video_definition":true,"need_mp4_align":false,"use_os_player":false,"use_server_dns":false,"video_platform":1024},"mixed_video_id_map":{"1004":["<vid>"]},"dr_scene":"player"}`。
 - 响应：`data["1004"]["<vid>"].video_model`（对象/JSON 字符串/Base64），再交给既有 `GuoAppPlayback.parse`。
 - 旧 `/novel/player/video_model/v1/` 对当前服务端返回 `200 + 空正文`，不再作为主链路；仅在 `EMPTY/STRUCTURE` 时回退到兼容播放模型。
-- 设备身份：播放接口只接受被服务端信任的设备身份。当前版本设备级复用同机官方红果 App 的 `device_id`/`install_id`（`3471634475833546` / `1342981674659067`）；新注册的随机设备号会被 `200 + 空正文` 拒绝。通用注册方案仍待解决。
+- 设备身份：与 guoapp 相同的自注册身份直接用于播放；空正文按 lane 轮换设备重试，全部失败后回退兼容播放模型。
 
 ## 播放模型解析
 

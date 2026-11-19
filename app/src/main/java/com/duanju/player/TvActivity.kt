@@ -57,8 +57,8 @@ class TvActivity : AppCompatActivity() {
     internal var rankingLoader: (RankingSelection, RankingCursor?, TaskCancellation) -> RankingPage = { s, c, t -> NewApiClient.rankingPage(s, c, t) }
     internal var searchLoader: (String, SearchCursor?, TaskCancellation) -> SearchPage = { k, c, t -> NewApiClient.searchPage(k, c, t) }
     internal var suggestionsLoader: (String, TaskCancellation) -> List<SearchSuggestion> = { k, t -> NewApiClient.suggestions(k, t) }
-    internal var detailLoader: (String, TaskCancellation) -> DirectClient.SeriesDetail = { id, t -> NewApiClient.detail(id, "", "", t) }
-    internal var seasonsLoader: (DirectClient.SeriesDetail, TaskCancellation) -> List<SeriesAggregator.Season> = { d, t -> NewApiClient.seasons(d.id, "", "", d, t) }
+    internal var detailLoader: (String, TaskCancellation) -> DirectClient.SeriesDetail = { id, t -> NewApiClient.detail(id, t) }
+    internal var seasonsLoader: (DirectClient.SeriesDetail, TaskCancellation) -> List<SeriesAggregator.Season> = { d, t -> NewApiClient.seasons(d.id, d, t) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         delegate.localNightMode = androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_YES

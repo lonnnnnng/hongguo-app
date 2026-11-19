@@ -69,12 +69,10 @@ class DetailActivity : AppCompatActivity() {
     private var seriesTitle = ""
     private var detail: DirectClient.SeriesDetail? = null
     internal var loadDetail: () -> DirectClient.SeriesDetail = {
-        val (deviceId, installId) = DirectClient.identity(this)
-        NewApiClient.detail(seriesId, deviceId, installId, detailCancellation)
+        NewApiClient.detail(seriesId, detailCancellation)
     }
     internal var loadSeasons: (TaskCancellation) -> List<com.duanju.player.core.SeriesAggregator.Season> = { task ->
-        val (deviceId, installId) = DirectClient.identity(this)
-        NewApiClient.seasons(seriesId, deviceId, installId, detail, task)
+        NewApiClient.seasons(seriesId, detail, task)
     }
     // long: 上线时间来自网页详情，按季读取；测试可注入以避开真实网络。
     internal var loadSeasonDates: (List<String>, TaskCancellation, (String, String) -> Unit) -> Unit =

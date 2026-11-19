@@ -33,7 +33,7 @@ class MetadataLiveAcceptanceTest {
                     assertTrue(page.items.any { it.tags.any { tag -> tag.contains("点赞") } })
                     for (item in page.items.take(2)) {
                         Thread.sleep(500)
-                        val detail = NewApiClient.detail(checkNotNull(item.seriesId), "", "")
+                        val detail = NewApiClient.detail(checkNotNull(item.seriesId))
                         assertTrue(detail.subTitles.isNotEmpty())
                         assertTrue(detail.hotValue.isNotBlank())
                         report.put(JSONObject().put("detail", true).put("categoryCount", detail.subTitles.size)

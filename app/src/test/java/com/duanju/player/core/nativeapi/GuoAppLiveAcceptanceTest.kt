@@ -38,12 +38,12 @@ class GuoAppLiveAcceptanceTest {
             }
             report.put("search", pages)
             val drama = checkNotNull(selected).drama
-            val detail = NewApiClient.detail(drama.id, "", "")
+            val detail = NewApiClient.detail(drama.id)
             assertEquals(drama.id, detail.id)
             assertTrue(detail.list.isNotEmpty())
             report.put("detailChapters", detail.list.size).put("detailDate", detail.onlineDate.orEmpty())
             val episode = detail.list.first { !it.disabled }
-            val media = NewApiClient.playback(drama.id, episode.vid, deviceId = "", installId = "")
+            val media = NewApiClient.playback(drama.id, episode.vid)
             assertTrue(media.quality > 0 && media.url.startsWith("https://"))
             if (media.encrypted) assertEquals(16, NativeMediaCrypto.deriveKey(checkNotNull(media.spadeA)).size)
             val connection = URL(media.url).openConnection() as HttpURLConnection
@@ -58,18 +58,18 @@ class GuoAppLiveAcceptanceTest {
                 report.put("media", JSONObject().put("quality", media.quality).put("encrypted", media.encrypted)
                     .put("alternatives", media.alternatives.size).put("status", 206).put("bytes", first.size))
             } finally { connection.disconnect() }
-            val home = NewApiClient.home("", "")
+            val home = NewApiClient.home()
             assertTrue("home category must contain dramas", home.items.isNotEmpty())
             report.put("home", JSONObject().put("rows", home.items.size).put("hasMore", home.hasMore))
             if (home.hasMore) {
-                val next = NewApiClient.home("", "", offset = home.nextOffset, sessionId = home.sessionId)
+                val next = NewApiClient.home(offset = home.nextOffset, sessionId = home.sessionId)
                 assertTrue(next.items.isNotEmpty())
                 report.put("homePage2Rows", next.items.size)
             }
             val ranking = NewApiClient.rankingPage()
             assertTrue("ranking must contain dramas", ranking.items.isNotEmpty())
             report.put("rankingRows", ranking.items.size)
-            val seasons = NewApiClient.seasons(drama.id, "", "", detail)
+            val seasons = NewApiClient.seasons(drama.id, detail)
             assertTrue(seasons.any { it.id == drama.id })
             // long: 只记录上线日期是否可用，用于确认系列卡片能展示发布时间。
             val dates = JSONArray()

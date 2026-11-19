@@ -15,24 +15,48 @@ class GuoAppDevicesTest {
 
     @Test fun concurrentFirstRequestsShareOneRegistrationAndPersistBeforeUse() {
         val count = AtomicInteger()
-        var disk: GuoAppIdentity? = null
+        var disk: GuoAppDevices.State? = null
         val devices = GuoAppDevices({ disk }, { disk = it }, { count.incrementAndGet(); first })
         val workers = Executors.newFixedThreadPool(6)
         try {
             val results = workers.invokeAll((0 until 12).map { Callable { devices.ensure() } })
             results.forEach { assertEquals(first, it.get(2, TimeUnit.SECONDS)) }
             assertEquals(1, count.get())
-            assertEquals(first, disk)
+            assertEquals(first, disk?.primary)
+            assertNull(disk?.helper)
             assertEquals(first, GuoAppDevices({ disk }, { fail("restored identity must not write") }, { error("must not register") }).ensure())
-            assertEquals(second, GuoAppDevices({ first }, {}, { second }).ensure(rejected = first))
+            assertEquals(second, GuoAppDevices({ GuoAppDevices.State(first, null) }, {}, { second }).ensure(rejected = first))
             assertEquals(first, devices.ensure(rejected = second))
         } finally { workers.shutdownNow() }
+    }
+
+    @Test fun helperIdentityRegistersIndependentlyAndRotatesWithoutTouchingPrimary() {
+        val saved = mutableListOf<GuoAppDevices.State>()
+        val devices = GuoAppDevices({ GuoAppDevices.State(first, null) }, { saved += it }, { second })
+        assertEquals(first, devices.ensure())
+        assertEquals(second, devices.ensure(helper = true))
+        assertEquals(first, devices.current())
+        assertEquals(second, devices.current(helper = true))
+        assertEquals(first, saved.last().primary)
+        assertEquals(second, saved.last().helper)
+        assertEquals(1, saved.size)
+        // long: 轮换辅助设备只替换辅助槽，主身份保持不变；轮换会重新注册并再保存一次。
+        assertEquals(second, devices.ensure(helper = true, rejected = second))
+        assertEquals(first, devices.current())
+        assertEquals(2, saved.size)
+        assertEquals(first, saved.last().primary)
+        assertEquals(second, saved.last().helper)
+        val rotated = GuoAppDevices({ GuoAppDevices.State(first, second) }, { saved += it }, { first })
+        assertEquals(first, rotated.ensure(helper = true, rejected = second))
+        assertEquals(first, saved.last().helper)
+        assertEquals(first, saved.last().primary)
     }
 
     @Test fun invalidRegistrationOrPersistenceFailureNeverPublishesIdentity() {
         val invalid = GuoAppDevices({ null }, { fail("invalid identity must not persist") }, { GuoAppIdentity("0", "0") })
         assertThrows(IOException::class.java) { invalid.ensure() }
         assertNull(invalid.current())
+        assertNull(invalid.current(helper = true))
         val unwritable = GuoAppDevices({ null }, { throw IOException("disk full") }, { first })
         assertThrows(IOException::class.java) { unwritable.ensure() }
         assertNull(unwritable.current())
@@ -41,10 +65,24 @@ class GuoAppDevicesTest {
         assertNull(unwritable.current())
     }
 
-    @Test fun storedIdentityIsValidatedAndNoSensitiveValueAppearsInErrors() {
-        assertEquals(first, GuoAppDevices.decode(GuoAppDevices.encode(first)))
-        for (value in listOf(null, "bad", "{}", """{"schema":1,"device_id":"0","iid":"123"}""",
-            """{"schema":2,"device_id":"123","iid":"234"}""")) assertNull(GuoAppDevices.decode(value))
+    @Test fun storedStateIsValidatedOnBothSlotsAndLegacySchemaMigratesToPrimary() {
+        val round = GuoAppDevices.decode(GuoAppDevices.encode(GuoAppDevices.State(first, second)))
+        assertEquals(first, round?.primary)
+        assertEquals(second, round?.helper)
+        assertEquals(first, GuoAppDevices.decode(GuoAppDevices.encode(GuoAppDevices.State(first, null)))?.primary)
+        assertNull(GuoAppDevices.decode(GuoAppDevices.encode(GuoAppDevices.State(first, null)))?.helper)
+        // long: 旧 schema=1 是单身份格式，必须无损迁移为主身份（含 klink/token）。
+        val legacy = GuoAppIdentity(first.deviceId, first.installId, "k", "t")
+        assertEquals(legacy, GuoAppDevices.decode(
+            """{"schema":1,"device_id":"1234567890123456","iid":"2345678901234567","klink":"k","token":"t"}""")?.primary)
+        assertNull(GuoAppDevices.decode(
+            """{"schema":1,"device_id":"1234567890123456","iid":"2345678901234567","klink":"k","token":"t"}""")?.helper)
+        for (value in listOf(null, "bad", "{}",
+            """{"schema":3,"device_id":"1234567890123456","iid":"2345678901234567"}""")) assertNull(GuoAppDevices.decode(value))
+        // long: 非法身份不得从持久化数据复活，两槽都为空等价于无状态。
+        val invalid = GuoAppDevices.decode("""{"schema":2,"primary":{"device_id":"0","iid":"1234567890123456"}}""")
+        assertNull(invalid?.primary)
+        assertNull(invalid?.helper)
     }
 
     @Test fun serverRejectionPausesFurtherRegistrationsDuringCooldown() {

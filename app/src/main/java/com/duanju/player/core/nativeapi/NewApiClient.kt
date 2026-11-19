@@ -24,17 +24,15 @@ object NewApiClient {
     internal var diagnosticLogger: (String) -> Unit = { Log.w("NewApiClient", it) }
     @Volatile internal var configuredProfile: NativeApiProfile? = null
     @Volatile internal var registeredDevices: GuoAppDevices? = null
-    // long: 设备级复用同机官方 App 的已信任身份（仅当前设备，暂代通用注册方案）。
-    private val OFFICIAL_IDENTITY = GuoAppIdentity(
-        "3471634475833546", "1342981674659067",
-        "AALOnVMNcYQSPlPlmboTrMYLNEvWX8p_v-bwhiBd37LCIkIjPMJDMTKB",
-        "AAAVNV4PWVQSDQZGZOZFIKLZ5W2WTQLRLFBCBMLHROZYI6LOX3USYK7D4ACCT4K63ZO4OXI4Y752NTVEBFKAPW4KTBZOT6TI2RP74JKS26FZ6UGJ7LDJCY7KEVWIQTSY32DZTYH7HXL6ITQ3LFJI3MI")
+    // long: 与 guoapp 一致：空正文视为设备身份失效，同一 lane 内最多轮换注册 3 次新设备。
+    private const val DEVICE_ROTATIONS = 3
+    private val NO_MODEL = setOf(ApiException.Kind.EMPTY, ApiException.Kind.STRUCTURE)
 
-    /** long: 启动只加载本机身份，首次网络请求在后台注册，不在主线程做联网操作。 */
+    /** long: 启动只加载本机注册的主/辅双设备身份，首次网络请求按需注册，不在主线程做联网操作。 */
     fun configure(context: Context) {
-        val prefs = context.applicationContext.getSharedPreferences("guoapp-device-v1", Context.MODE_PRIVATE)
+        val prefs = context.applicationContext.getSharedPreferences("guoapp-device-v2", Context.MODE_PRIVATE)
         registeredDevices = GuoAppDevices(
-            load = { OFFICIAL_IDENTITY },
+            load = { GuoAppDevices.decode(prefs.getString("identity", null)) },
             save = { check(prefs.edit().putString("identity", GuoAppDevices.encode(it)).commit()) { "设备身份保存失败" } },
             register = ::registerDevice
         )
@@ -56,7 +54,7 @@ object NewApiClient {
         enum class Kind { EMPTY, HTTP, BUSINESS, STRUCTURE, MEDIA, NETWORK, OTHER }
     }
 
-    fun home(deviceId: String, installId: String, cancellation: TaskCancellation? = null, offset: Int = 0,
+    fun home(cancellation: TaskCancellation? = null, offset: Int = 0,
         sessionId: String = "", genre: String? = null): DirectClient.HomePage {
         val selected = genre ?: "short_play"
         require(selected in setOf("short_play", "comic_series", "ai_series") && offset in 0..1_000_000)
@@ -78,8 +76,7 @@ object NewApiClient {
             .put("session_id", sessionId)
             .put("req_type", "only_content")
             .put("client_req_type", if (offset == 0) 3 else 2)
-        val doc = callAt(GuoAppProfile.HOST, "/reading/distribution/category/landpage/v/", emptyMap(), body,
-            deviceId, installId, cancellation)
+        val doc = callAt(GuoAppProfile.HOST, "/reading/distribution/category/landpage/v/", emptyMap(), body, cancellation)
         val data = doc.optJSONObject("data") ?: throw ApiException("首页缺少 data", ApiException.Kind.STRUCTURE)
         val items = cards(JSONObject().put("video_data", data.optJSONArray("video_data") ?: JSONArray()))
         val next = data.optInt("next_offset", offset)
@@ -112,12 +109,12 @@ object NewApiClient {
             params["rank_version"] = it.version
             params["filter_ids"] = it.filterIds
         }
-        val doc = call("/reading/bookapi/bookmall/cell/change/v/", params, null, "", "", cancellation)
+        val doc = call("/reading/bookapi/bookmall/cell/change/v/", params, null, cancellation)
         val data = doc.optJSONObject("data") ?: throw ApiException("新版榜单缺少 data", ApiException.Kind.STRUCTURE)
         return RankingResponse.parse(data, selection, cursor)
     }
 
-    fun search(keyword: String, deviceId: String, installId: String, cancellation: TaskCancellation? = null): List<DirectClient.HomeDrama> =
+    fun search(keyword: String, cancellation: TaskCancellation? = null): List<DirectClient.HomeDrama> =
         searchPage(keyword, cancellation = cancellation).items.map { it.drama }
 
     fun searchPage(keyword: String, cursor: SearchCursor? = null, cancellation: TaskCancellation? = null): SearchPage {
@@ -132,7 +129,7 @@ object NewApiClient {
             params["search_id"] = it.searchId
             params["passback"] = it.passback
         }
-        return SearchResponse.parse(call("/reading/bookapi/search/tab/v/", params, null, "", "", cancellation), q, cursor)
+        return SearchResponse.parse(call("/reading/bookapi/search/tab/v/", params, null, cancellation), q, cursor)
     }
 
     /**
@@ -192,11 +189,10 @@ object NewApiClient {
         }
     }
 
-    fun detail(seriesId: String, deviceId: String, installId: String, cancellation: TaskCancellation? = null): DirectClient.SeriesDetail {
+    fun detail(seriesId: String, cancellation: TaskCancellation? = null): DirectClient.SeriesDetail {
         require(seriesId.matches(Regex("[0-9]{1,32}")))
         val body = JSONObject().put("series_id", seriesId)
-        val doc = call("/novel/player/video_detail/v1/", emptyMap(), body,
-            deviceId, installId, cancellation)
+        val doc = call("/novel/player/video_detail/v1/", emptyMap(), body, cancellation)
         val video = doc.optJSONObject("data")?.optJSONObject("video_data")
             ?: throw ApiException("新版详情无该剧数据", ApiException.Kind.STRUCTURE)
         if (video.optString("series_id_str").ifBlank { video.optString("series_id") } != seriesId)
@@ -252,8 +248,8 @@ object NewApiClient {
         )
     }
 
-    fun chapters(seriesId: String, deviceId: String, installId: String, cancellation: TaskCancellation? = null): List<DirectClient.SeriesEpisode> =
-        detail(seriesId, deviceId, installId, cancellation).list
+    fun chapters(seriesId: String, cancellation: TaskCancellation? = null): List<DirectClient.SeriesEpisode> =
+        detail(seriesId, cancellation).list
 
     /** long: 上游禁播或缺失的集号不能压缩掉，否则第 N 集会串到下一条 vid。 */
     fun episodeVideoId(chapters: List<DirectClient.SeriesEpisode>, episode: Int): String {
@@ -263,14 +259,13 @@ object NewApiClient {
         return row.vid
     }
 
-    fun seasons(seriesId: String, deviceId: String, installId: String, current: DirectClient.SeriesDetail? = null,
+    fun seasons(seriesId: String, current: DirectClient.SeriesDetail? = null,
         cancellation: TaskCancellation? = null): List<SeriesAggregator.Season> {
         val params = linkedMapOf(
             "filter_ids" to seriesId, "book_id" to seriesId, "scene" to "10",
             "offset" to "0", "limit" to "0", "from" to "series_short_play_info"
         )
-        val doc = call("/reading/bookapi/plan/v/", params, null,
-            deviceId, installId, cancellation)
+        val doc = call("/reading/bookapi/plan/v/", params, null, cancellation)
         val hits = ArrayList<SeriesAggregator.Season>()
         collectCards(doc.optJSONArray("data") ?: JSONArray(), hits)
         current?.let { detail ->
@@ -304,9 +299,33 @@ object NewApiClient {
         }
     }
 
+    /** long: 与 guoapp 取流一致：主身份 lane 失败换辅助身份，辅助失败轮换辅助设备重试一次，最后走旧签名链兼容兜底。 */
     fun playback(seriesId: String, videoId: String, quality: String = "1080p",
-        deviceId: String, installId: String, cancellation: TaskCancellation? = null): Playback {
+        cancellation: TaskCancellation? = null): Playback {
         require(quality in setOf("480p", "720p", "1080p"))
+        val devices = registeredDevices ?: throw ApiException("设备身份尚未初始化", ApiException.Kind.OTHER)
+        try {
+            return appMediaPlayback(devices, videoId, quality, helper = false, cancellation)
+        } catch (error: ApiException) {
+            if (error.kind !in NO_MODEL) throw error
+        }
+        try {
+            return appMediaPlayback(devices, videoId, quality, helper = true, cancellation)
+        } catch (error: ApiException) {
+            if (error.kind !in NO_MODEL) throw error
+        }
+        devices.ensure(cancellation, helper = true, rejected = devices.current(helper = true))
+        try {
+            return appMediaPlayback(devices, videoId, quality, helper = true, cancellation)
+        } catch (error: ApiException) {
+            if (error.kind !in NO_MODEL) throw error
+        }
+        return referencePlayback(videoId, quality, cancellation)
+    }
+
+    /** long: 单个设备身份的 V5 取流 lane；空正文按 guoapp 语义轮换注册新设备后重试。 */
+    private fun appMediaPlayback(devices: GuoAppDevices, videoId: String, quality: String,
+        helper: Boolean, cancellation: TaskCancellation?): Playback {
         val body = JSONObject()
             .put("biz_param", JSONObject()
                 .put("detail_page_version", 0)
@@ -320,18 +339,24 @@ object NewApiClient {
                 .put("video_platform", 1024))
             .put("mixed_video_id_map", JSONObject().put("1004", JSONArray().put(videoId)))
             .put("dr_scene", "player")
-        return try {
+        val bytes = body.toString().toByteArray(Charsets.UTF_8)
+        var identity = devices.ensure(cancellation, helper)
+        var rotations = 0
+        while (true) {
             awaitRequestSlot(cancellation)
-            val bytes = body.toString().toByteArray(Charsets.UTF_8)
             val signed = PlaybackV5.sign(
                 HOST_PLAYER + "/novel/player/multi_video_model/player/v1/",
-                PlaybackV5.playbackQuery(OFFICIAL_IDENTITY.deviceId, OFFICIAL_IDENTITY.installId), bytes, System.currentTimeMillis())
+                PlaybackV5.playbackQuery(identity.deviceId, identity.installId), bytes, System.currentTimeMillis())
             val request = NativeSigner.Request(
                 signed.url, signed.headers + mapOf("Accept" to "application/json", "User-Agent" to PLAYBACK_UA), bytes)
-            parsePlayerModel(send(request, cancellation), videoId, quality)
-        } catch (e: ApiException) {
-            if (e.kind !in setOf(ApiException.Kind.EMPTY, ApiException.Kind.STRUCTURE)) throw e
-            return referencePlayback(seriesId, videoId, quality, deviceId, installId, cancellation)
+            try {
+                return parsePlayerModel(send(request, cancellation), videoId, quality)
+            } catch (error: ApiException) {
+                if (error.kind != ApiException.Kind.EMPTY || rotations >= DEVICE_ROTATIONS) throw error
+                // long: 空正文视为当前身份失效，注册新设备后重试；业务拒绝不换号，避免无界重试掩盖签名错误。
+                rotations++
+                identity = devices.ensure(cancellation, helper, rejected = identity)
+            }
         }
     }
 
@@ -356,16 +381,15 @@ object NewApiClient {
         return GuoAppPlayback.parse(doc, qualityNumber(quality))
     }
 
-    private fun referencePlayback(seriesId: String, videoId: String, quality: String, deviceId: String,
-        installId: String, cancellation: TaskCancellation?): Playback {
+    private fun referencePlayback(videoId: String, quality: String,
+        cancellation: TaskCancellation?): Playback {
         val body = JSONObject()
             .put("biz_param", JSONObject().put("detail_page_version", 0).put("device_level", 3)
                 .put("disable_digg_stat", false).put("need_all_video_definition", true)
                 .put("need_mp4_align", false).put("use_os_player", false).put("use_server_dns", false)
                 .put("video_platform", 1024))
             .put("mixed_video_id_map", JSONObject().put("1004", JSONArray().put(videoId)))
-        val doc = callAt(HOST_B, "/novel/player/multi_video_model/v1/", emptyMap(), body,
-            deviceId, installId, cancellation)
+        val doc = callAt(HOST_B, "/novel/player/multi_video_model/v1/", emptyMap(), body, cancellation)
         val model = fallbackModel(doc, videoId) ?: throw ApiException("兼容播放模型缺失", ApiException.Kind.STRUCTURE)
         if (model.has("status") && model.optInt("status") != 10)
             throw ApiException("兼容播放模型不可用", ApiException.Kind.BUSINESS)
@@ -447,26 +471,27 @@ object NewApiClient {
             ?: mapOf("1920" to 1080, "1280" to 720, "1024" to 576, "854" to 480, "640" to 360)[value]
             ?: value.toIntOrNull() ?: 0
 
-    private fun call(path: String, values: Map<String, String>, body: JSONObject?, deviceId: String,
-        installId: String, cancellation: TaskCancellation?): JSONObject =
-        callAt(GuoAppProfile.HOST, path, values, body, deviceId, installId, cancellation)
+    private fun call(path: String, values: Map<String, String>, body: JSONObject?,
+        cancellation: TaskCancellation?): JSONObject =
+        callAt(GuoAppProfile.HOST, path, values, body, cancellation)
 
-    private fun callAt(host: String, path: String, values: Map<String, String>, body: JSONObject?, deviceId: String,
-        installId: String, cancellation: TaskCancellation?): JSONObject {
+    private fun callAt(host: String, path: String, values: Map<String, String>, body: JSONObject?,
+        cancellation: TaskCancellation?): JSONObject {
         val bytes = body?.toString()?.toByteArray(Charsets.UTF_8)
         val devices = registeredDevices ?: throw ApiException("设备身份尚未初始化", ApiException.Kind.OTHER)
         var identity = devices.ensure(cancellation)
-        for (attempt in 0..1) {
+        var rotations = 0
+        while (true) {
             awaitRequestSlot(cancellation)
             val request = GuoAppSigner().request(host + path, GuoAppProfile.query(identity) + values, bytes)
             try { return send(request, cancellation) }
             catch (error: ApiException) {
-                if (error.kind != ApiException.Kind.EMPTY || attempt != 0) throw error
-                // long: 仅空正文尝试一次重新注册；业务拒绝不换号，避免无界重试掩盖签名错误。
-                identity = devices.ensure(cancellation, identity)
+                // long: 与 guoapp 一致：空正文轮换注册新设备重试（最多 DEVICE_ROTATIONS 次）；业务拒绝不换号。
+                if (error.kind != ApiException.Kind.EMPTY || rotations >= DEVICE_ROTATIONS) throw error
+                rotations++
+                identity = devices.ensure(cancellation, rejected = identity)
             }
         }
-        error("request attempts exhausted")
     }
 
     internal fun registerDevice(cancellation: TaskCancellation?): GuoAppIdentity {

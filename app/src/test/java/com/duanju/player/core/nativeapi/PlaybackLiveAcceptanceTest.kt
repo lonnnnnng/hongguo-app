@@ -90,7 +90,7 @@ class PlaybackLiveAcceptanceTest {
                     }
                 }
                 try {
-                    val media = NewApiClient.playback(series, vid, deviceId = "", installId = "")
+                    val media = NewApiClient.playback(series, vid)
                     row.put("ok", true).put("quality", media.quality).put("definitions", JSONArray(media.definitions))
                 } catch (e: Exception) {
                     row.put("ok", false).put("error", e.message).put("kind", (e as? NewApiClient.ApiException)?.kind)

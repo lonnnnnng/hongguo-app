@@ -1,8 +1,6 @@
 package com.duanju.player.core
 
-import android.content.Context
 import java.io.File
-import java.security.SecureRandom
 
 /** long: 页面共用数据与本地媒体工具；网络请求统一由 NewApiClient 执行。 */
 object DirectClient {
@@ -67,30 +65,6 @@ object DirectClient {
         /** long: 详情返回的 season_index，用于跨季接续排序。 */
         val seasonIndex: Int? = null
     )
-
-    private val random = SecureRandom()
-
-    private fun deviceId(): String {
-        val bytes = ByteArray(8)
-        random.nextBytes(bytes)
-        var v = 0L
-        for (b in bytes) v = (v shl 8) or (b.toLong() and 0xFF)
-        val positive = (v and Long.MAX_VALUE) % 8_000_000_000_000_000_000L
-        return (1_000_000_000_000_000_000L + positive).toString()
-    }
-
-    // long: 保留旧调用方的本地标识兼容；业务请求使用 GuoAppDevices 注册并持久化的身份。
-    fun identity(context: Context): Pair<String, String> {
-        val prefs = context.getSharedPreferences("duanju", Context.MODE_PRIVATE)
-        var dev = prefs.getString("direct_device", null)
-        var ins = prefs.getString("direct_install", null)
-        if (dev == null || ins == null) {
-            dev = deviceId()
-            ins = deviceId()
-            prefs.edit().putString("direct_device", dev).putString("direct_install", ins).apply()
-        }
-        return dev to ins
-    }
 
     /** long: 播放前读取缓存 MP4 宽高，减少切集时容器高度跳变；解析失败交给播放器首帧回调。 */
     @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)

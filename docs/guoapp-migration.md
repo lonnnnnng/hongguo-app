@@ -25,11 +25,11 @@
 
 ## 请求与身份
 
-注册向 `https://log.snssdk.com/service/2/device_register/` 发送普通 JSON，读取服务端返回的非零 `device_id` 和 `iid`。参数环境在源码内维护，注册时生成独立随机标识；身份写入应用私有 `guoapp-device-v1` SharedPreferences 的 `identity` 项，后续启动复用。
+注册向 `https://log.snssdk.com/service/2/device_register/` 发送普通 JSON，读取服务端返回的非零 `device_id` 和 `iid`。参数环境在源码内维护，注册时生成独立随机标识；主/辅双身份以 `schema=2` JSON 写入应用私有 `guoapp-device-v2` SharedPreferences 的 `identity` 项，后续启动复用（旧 `guoapp-device-v1` 单身份格式自动迁移为主身份）。
 
 业务请求发送至 `https://api5-normal-sinfonlineb.fqnovel.com`。签名和网络发送使用同一份最终 query 与 body 字节，排队等到请求名额后再实时签名。POST 的 `X-SS-STUB` 是实际正文的大写 MD5。该方案成功请求没有发送 Medusa/Helios。
 
-相邻请求起始时间至少间隔 300ms。只有空正文响应会尝试一次重新注册并重试；业务错误保留原身份。此策略不意味着空正文必然由设备注册失效导致。
+相邻请求起始时间至少间隔 300ms。只有空正文响应会轮换设备重试（每条 lane 最多 3 次），取流按 guoapp `appMedia` 的三 lane 顺序：主身份 → 辅助身份 → 轮换后的辅助身份，全部失败才进入兼容播放模型。业务错误保留原身份。此策略不意味着空正文必然由设备注册失效导致。
 
 | 业务 | 路径及主要参数 |
 | --- | --- |

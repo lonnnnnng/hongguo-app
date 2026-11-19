@@ -64,7 +64,7 @@ class RankingLiveProbeTest {
             for (board in listOf("series_album_hot_sc", "series_album_new_rank")) {
                 val page = NewApiClient.rankingPage(RankingSelection("series_album", board))
                 val item = page.items.first()
-                val detail = NewApiClient.detail(checkNotNull(item.seriesId), "", "")
+                val detail = NewApiClient.detail(checkNotNull(item.seriesId))
                 assertTrue(detail.list.any { !it.disabled })
                 report.put(JSONObject().put("board", board).put("targetMatches", detail.id == item.seriesId)
                     .put("episodes", detail.episodes).put("playableEpisodes", detail.list.count { !it.disabled }))

@@ -63,9 +63,8 @@ class LibraryFragment : Fragment() {
     private val executor = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
 
-    internal var homePageLoader: (Context, Int, String, String?) -> DirectClient.HomePage = { context, pageOffset, pageSessionId, filter ->
-        val (deviceId, installId) = DirectClient.identity(context)
-        NewApiClient.home(deviceId, installId, offset = pageOffset, sessionId = pageSessionId, genre = filter)
+    internal var homePageLoader: (Context, Int, String, String?) -> DirectClient.HomePage = { _, pageOffset, pageSessionId, filter ->
+        NewApiClient.home(offset = pageOffset, sessionId = pageSessionId, genre = filter)
     }
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View =

@@ -131,10 +131,10 @@ class PlayerActivity : AppCompatActivity() {
     @Volatile private var currentChapters: List<DirectClient.SeriesEpisode>? = null
     private lateinit var catalog: SeriesCatalog
     internal var loadSeries: (String, TaskCancellation) -> DirectClient.SeriesDetail = { id, task ->
-        NewApiClient.detail(id, "", "", task)
+        NewApiClient.detail(id, task)
     }
     internal var loadSeasons: (String, DirectClient.SeriesDetail, TaskCancellation) -> List<SeriesAggregator.Season> = { id, detail, task ->
-        NewApiClient.seasons(id, "", "", detail, task)
+        NewApiClient.seasons(id, detail, task)
     }
     // long: 上线时间按季从网页详情读取；测试注入空实现即可避免真实网络。
     internal var loadSeasonDates: (List<String>, TaskCancellation, (String, String) -> Unit) -> Unit =
@@ -1160,12 +1160,10 @@ class PlayerActivity : AppCompatActivity() {
                     renderStatus()
                 }
                 if (media == null) {
-                    val (deviceId, installId) = DirectClient.identity(this)
                     chapters = requestCatalog.get().list
                     cancellation.check()
                     val videoId = NewApiClient.episodeVideoId(chapters, episode)
-                    media = NewApiClient.playback(seriesId, videoId, deviceId = deviceId,
-                        installId = installId, cancellation = cancellation)
+                    media = NewApiClient.playback(seriesId, videoId, cancellation = cancellation)
                 }
                 val plan = media ?: throw java.io.IOException("播放模型缺失")
                 streamUrl = retry?.url ?: plan.url
@@ -1336,12 +1334,11 @@ class PlayerActivity : AppCompatActivity() {
         val cacheHit = VideoCache.isComplete(outFile)
         var quality = com.duanju.player.core.CacheMeta.get(context, outFile)?.first ?: 0
         if (!cacheHit) {
-            val (deviceId, installId) = DirectClient.identity(context)
             // long: 缓存首帧可能早于目录刷新，预取共用该请求，避免同一剧同时拉两次详情。
             val chapters = knownChapters ?: requestCatalog.get().list
             cancellation.check()
             val media = NewApiClient.playback(
-                seriesId, NewApiClient.episodeVideoId(chapters, next), deviceId = deviceId, installId = installId, cancellation = cancellation
+                seriesId, NewApiClient.episodeVideoId(chapters, next), cancellation = cancellation
             )
             quality = media.quality
             postPrefetch(cancellation) {

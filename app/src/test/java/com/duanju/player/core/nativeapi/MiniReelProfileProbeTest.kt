@@ -20,14 +20,19 @@ class MiniReelProfileProbeTest {
         val profile = NativeApiProfile.parse(patched.toByteArray())
         val previousProfile = NewApiClient.configuredProfile
         val previousLogger = NewApiClient.diagnosticLogger
+        val previousDevices = NewApiClient.registeredDevices
+        val state = File("build/reports/mini-reel/device-private.json")
+        state.parentFile?.mkdirs()
+        NewApiClient.registeredDevices = GuoAppDevices(
+            { state.takeIf { it.isFile }?.readText()?.let(GuoAppDevices::decode) },
+            { state.writeText(GuoAppDevices.encode(it)) },
+            NewApiClient::registerDevice)
         NewApiClient.configuredProfile = profile
         NewApiClient.diagnosticLogger = { println("diag: $it") }
         val series = System.getenv("HONGGUO_PLAYBACK_SERIES") ?: "7702763145030290457"
         val video = System.getenv("HONGGUO_PLAYBACK_VIDEO") ?: "7702764976515075096"
         try {
-            val deviceId = profile.device.getValue("device_id")
-            val installId = profile.device.getValue("iid")
-            val playback = NewApiClient.playback(series, video, "1080p", deviceId, installId)
+            val playback = NewApiClient.playback(series, video, "1080p")
             println(
                 "PROBE version=$versionName code=$versionCode sdk=${System.getenv("HG_SDK_ML")} " +
                     "result=OK definitions=${playback.definitions} encrypted=${playback.encrypted} " +
@@ -43,6 +48,7 @@ class MiniReelProfileProbeTest {
         } finally {
             NewApiClient.configuredProfile = previousProfile
             NewApiClient.diagnosticLogger = previousLogger
+            NewApiClient.registeredDevices = previousDevices
         }
     }
 }
