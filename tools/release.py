@@ -125,6 +125,28 @@ def check_apk(apk, source, commit):
         require(revisions == [commit], "APK 的 Git 提交已过期，请重新构建")
 
 
+def apk_revision(apk):
+    """long: 从 APK 的版本信息取它真正构建时的提交，不再依赖源码归档。"""
+    with zipfile.ZipFile(apk) as archive:
+        revisions = re.findall(r'revision: "([0-9a-f]{40})"',
+                               archive.read("META-INF/version-control-info.textproto").decode())
+    require(len(revisions) == 1, "APK 缺少唯一 Git 提交号")
+    return revisions[0]
+
+
+def require_known_commit(commit, root=ROOT):
+    try:
+        git("cat-file", "-e", commit + "^{commit}", cwd=root)
+    except subprocess.CalledProcessError:
+        raise ValueError(f"APK 记录的提交不在当前仓库：{commit}") from None
+    # long: 允许发布后追加文档提交，但 APK 不能来自与 HEAD 无关的旁支提交。
+    result = subprocess.run(
+        ["git", "--no-replace-objects", "-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false",
+         "merge-base", "--is-ancestor", commit, "HEAD"],
+        cwd=root, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    require(result.returncode == 0, f"APK 的 Git 提交不属于当前分支历史：{commit}")
+
+
 def check_tree(root, commit, repository):
     """long: 逐 blob 对照指定提交，避免正确版本号掩盖未提交源码或漏文件。"""
     expected = set()
@@ -170,10 +192,15 @@ def verify_assets(directory, root=ROOT):
     require(sha(directory / "GPL-3.0-only.txt") == sha(root / "licenses/GPL-3.0-only.txt"),
             "许可证与源码不符")
     require(stem == "hongguo-app-v" + version(root)[0], "发布文件名与版本不符")
-    commit = clean_commit(root)
+    commit = None
     for abi, apk in apks.items():
         require(apk_abi(apk) == abi, f"APK 架构与文件名不符：{apk.name}")
-        check_apk(apk, root, commit)
+        # long: 提交号取自 APK 自身，因此发布后再补文档提交仍可重新校验。
+        revision = apk_revision(apk)
+        require_known_commit(revision, root)
+        check_apk(apk, root, revision)
+        commit = commit or revision
+        require(commit == revision, "两个 APK 的 Git 提交不一致")
     return commit
 
 

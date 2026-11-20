@@ -86,6 +86,34 @@ class ReleaseValidationTest(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "发布文件名单"):
                     release.verify_assets(root)
 
+    def test_apk_revision_must_be_unique_and_reachable_from_head(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            release.git("init", "--template=", cwd=root)
+            (root / "file").write_text("first")
+            release.git("add", "file", cwd=root)
+            release.git("-c", "user.name=fixture", "-c", "user.email=fixture@example.invalid",
+                        "commit", "-m", "base", cwd=root)
+            base = release.clean_commit(root)
+            (root / "file").write_text("second")
+            release.git("-c", "user.name=fixture", "-c", "user.email=fixture@example.invalid",
+                        "commit", "-am", "docs", cwd=root)
+            # long: 发布后追加文档提交不应让已发布的 APK 失效。
+            release.require_known_commit(base, root)
+            apk = root / "fixture.apk"
+
+            def write(proto):
+                with zipfile.ZipFile(apk, "w") as archive:
+                    archive.writestr("META-INF/version-control-info.textproto", proto)
+
+            write(f'revision: "{base}"')
+            self.assertEqual(base, release.apk_revision(apk))
+            write('revision: "' + base + '"\nrevision: "' + "b" * 40 + '"')
+            with self.assertRaisesRegex(ValueError, "唯一 Git 提交号"):
+                release.apk_revision(apk)
+            with self.assertRaisesRegex(ValueError, "不在当前仓库"):
+                release.require_known_commit("c" * 40, root)
+
     def test_source_blob_must_equal_committed_content(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
