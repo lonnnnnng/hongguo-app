@@ -53,13 +53,13 @@ python3 tools/native/build_bvc2.py --abi armeabi-v7a --source <librempeg 源码�
 
 ## 发布
 
-发布到私有仓库 Release，包含两个架构的正式签名 APK、源码归档、许可证与 SHA-256 清单。发布工具要求 Python 3.12+、Git、Android Build Tools 36.0.0：
+发布到私有仓库 Release，包含两个架构的正式签名 APK、许可证与 SHA-256 清单。源码不随 Release 打包，需要时按同一 tag 从私有仓库 `git archive` 取得。发布工具要求 Python 3.12+、Git、Android Build Tools 36.0.0：
 
 ```sh
-python3 tools/test_release.py
+python3 -m unittest discover -s tools -p 'test_release.py' -v
 python3 tools/release.py check
 python3 tools/release.py build
-python3 tools/release.py package --librempeg-source <dir> --mbedtls-archive <mbedtls.tar.bz2> --output app/build/releases/vX
+python3 tools/release.py package --output app/build/releases/vX
 python3 tools/release.py verify --assets app/build/releases/vX
 ```
 

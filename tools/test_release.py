@@ -1,7 +1,5 @@
-"""long: 校验发布工具会拒绝脏源码、错签名、旧提交、危险归档和不完整资产，不调用发布接口。"""
-import io
+"""long: 校验发布工具会拒绝脏源码、错签名、旧提交和不完整资产，不调用发布接口。"""
 from pathlib import Path
-import tarfile
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -16,27 +14,6 @@ class ReleaseValidationTest(unittest.TestCase):
             with patch.object(release, "git", return_value=output):
                 with self.assertRaisesRegex(ValueError, "未提交"):
                     release.clean_commit()
-
-    def test_archive_rejects_traversal_links_and_private_files(self):
-        for name in ("../secret", "/tmp/secret", "src/keystore.properties", "src/key.p12",
-                     "src/.git/config", "src/local.properties", "src/.env.dev", "src/app/build/test"):
-            with self.subTest(name=name), self.assertRaises(ValueError):
-                release.safe_member(tarfile.TarInfo(name))
-        member = tarfile.TarInfo("src/link")
-        member.type = tarfile.SYMTYPE
-        member.linkname = "../secret"
-        with self.assertRaises(ValueError):
-            release.safe_member(member)
-
-    def test_duplicate_archive_member_is_rejected_before_extraction(self):
-        data = io.BytesIO()
-        with tarfile.open(fileobj=data, mode="w") as archive:
-            for _ in range(2):
-                archive.addfile(tarfile.TarInfo("src/file"))
-        with tempfile.TemporaryDirectory() as directory:
-            with self.assertRaisesRegex(ValueError, "重复路径"):
-                release.unpack(data.getvalue(), Path(directory))
-            self.assertEqual([], list(Path(directory).iterdir()))
 
     def test_native_manifest_matches_current_source_set(self):
         release.check_native(release.ROOT)
@@ -80,14 +57,33 @@ class ReleaseValidationTest(unittest.TestCase):
     def test_asset_checksum_rejects_duplicate_missing_and_tampered_entries(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            names = [f"hongguo-app-v1-{abi}.apk" for abi in release.LIBRARIES] + [
-                "hongguo-app-v1-source.tar.gz", "GPL-3.0-only.txt"]
+            # long: 交付物只有两个 APK 和 GPL 文本；源码包不再随 Release 发布。
+            names = [f"hongguo-app-v1-{abi}.apk" for abi in release.LIBRARIES] + ["GPL-3.0-only.txt"]
             for name in names:
                 (root / name).write_bytes(b"fixture")
             lines = [f"{release.sha(root / n)}  {n}\n" for n in names]
             for content in ("".join(lines[:2]), "".join(lines + [lines[0]]), "".join(lines).replace(release.sha(root / names[0]), "0" * 64)):
                 (root / "SHA256SUMS").write_text(content)
-                with self.assertRaises(ValueError):
+                with patch.object(release, "clean_commit", return_value="a" * 40), \
+                        patch.object(release, "version", return_value=("1", 4)), \
+                        patch.object(release, "check_apk"):
+                    # 清单异常必须在触碰 APK 前就拒绝。
+                    with self.assertRaises(ValueError):
+                        release.verify_assets(root)
+
+    def test_extra_source_archive_in_assets_is_rejected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            names = [f"hongguo-app-v1-{abi}.apk" for abi in release.LIBRARIES] + ["GPL-3.0-only.txt"]
+            for name in names:
+                (root / name).write_bytes(b"fixture")
+            (root / "hongguo-app-v1-source.tar.gz").write_bytes(b"legacy")
+            lines = [f"{release.sha(root / n)}  {n}\n" for n in names]
+            (root / "SHA256SUMS").write_text("".join(lines))
+            with patch.object(release, "clean_commit", return_value="a" * 40), \
+                    patch.object(release, "version", return_value=("1", 4)), \
+                    patch.object(release, "check_apk"):
+                with self.assertRaisesRegex(ValueError, "发布文件名单"):
                     release.verify_assets(root)
 
     def test_source_blob_must_equal_committed_content(self):

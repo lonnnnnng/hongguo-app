@@ -1,16 +1,18 @@
 #!/usr/bin/env python3
-"""long: 本地发布制品校验/打包；不创建标签、不上传、不操作设备。"""
+"""long: 本地发布制品校验/打包；不创建标签、不上传、不操作设备。
+
+交付物只含两个正式签名 APK、GPL 许可证文本和 SHA-256 清单；
+源码不随 Release 打包（需要时按同一 tag 从私有仓库 `git archive` 取得），
+避免每次发版多花几分钟生成 50 MB 归档。
+"""
 import argparse
-import configparser
 import hashlib
-import io
 import json
 import os
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 import re
 import shutil
 import subprocess
-import tarfile
 import tempfile
 import zipfile
 
@@ -123,31 +125,6 @@ def check_apk(apk, source, commit):
         require(revisions == [commit], "APK 的 Git 提交已过期，请重新构建")
 
 
-def safe_member(member):
-    path = PurePosixPath(member.name)
-    require(not path.is_absolute() and ".." not in path.parts and "\\" not in member.name,
-            "源码归档含不安全路径")
-    require(member.isfile() or member.isdir(), "源码归档不能含链接或设备文件")
-    require(not any(p in {"keystore", "keystore.properties", "local.properties", ".env", ".gradle", "build"}
-                    or p.startswith(".env.") for p in path.parts), "源码归档含本机配置/构建目录")
-    require(path.suffix.lower() not in {".jks", ".keystore", ".p12", ".pfx", ".pem", ".key"}, "源码归档含签名材料")
-    if ".git" in path.parts:
-        i = path.parts.index(".git")
-        require(path.parts[max(0, i - 2):i] == ("vendor", "librempeg"), "仅 librempeg 可带独立 Git 对象")
-
-
-def unpack(data, target, expected_root=None):
-    with tarfile.open(fileobj=io.BytesIO(data)) as archive:
-        members = archive.getmembers()
-        names = [m.name.rstrip("/") for m in members]
-        require(len(names) == len(set(names)), "源码归档含重复路径")
-        for member in members:
-            safe_member(member)
-            if expected_root:
-                require(PurePosixPath(member.name).parts[0] == expected_root, "源码归档根目录不符")
-        archive.extractall(target, members=members, filter="data")
-
-
 def check_tree(root, commit, repository):
     """long: 逐 blob 对照指定提交，避免正确版本号掩盖未提交源码或漏文件。"""
     expected = set()
@@ -169,25 +146,8 @@ def check_tree(root, commit, repository):
     return expected
 
 
-def check_embedded_git(source):
-    # long: 解包后的 Git 只允许普通本地库配置，不执行归档中携带的 helper/filter/外部对象指向。
-    config = configparser.ConfigParser()
-    config.read(source / ".git/config")
-    for section in config.sections():
-        allowed = ({"repositoryformatversion", "filemode", "bare", "logallrefupdates", "ignorecase", "precomposeunicode"}
-                   if section == "core" else {"url", "fetch"} if section == 'remote "origin"'
-                   else {"remote", "merge"} if section.startswith('branch "') else set())
-        require(set(config[section]) <= allowed, "内嵌 Git 配置含外部执行项")
-    require(not any((source / ".git" / p).exists() for p in
-                    ("commondir", "gitdir", "objects/info/alternates", "info/grafts")), "内嵌 Git 不是独立源码库")
-    require(git("rev-parse", "HEAD", cwd=source).decode().strip() == REVISION, "librempeg 提交不符")
-    git("fsck", "--connectivity-only", cwd=source)
-    expected = check_tree(source, REVISION, source)
-    actual = {str(p.relative_to(source)) for p in source.rglob("*") if p.is_file() and ".git" not in p.relative_to(source).parts}
-    require(actual == expected, "librempeg 源码有额外文件")
-
-
-def verify_assets(directory):
+def verify_assets(directory, root=ROOT):
+    """long: 交付物只有两个 APK、GPL 文本和 SHA-256 清单；源码按同一 tag 从私有仓库取得。"""
     apks = {}
     for abi in LIBRARIES:
         matches = list(directory.glob(f"hongguo-app-v*-{APK_NAMES[abi]}.apk"))
@@ -196,8 +156,9 @@ def verify_assets(directory):
     stems = {apk.name.removesuffix(f"-{APK_NAMES[abi]}.apk") for abi, apk in apks.items()}
     require(len(stems) == 1, "两个 APK 的版本名不一致")
     stem = stems.pop()
-    assets = {apk.name for apk in apks.values()} | {stem + "-source.tar.gz", "GPL-3.0-only.txt"}
-    require({p.name for p in directory.iterdir() if p.is_file()} == assets | {"SHA256SUMS"}, "发布文件名单必须恰好包含五项")
+    assets = {apk.name for apk in apks.values()} | {"GPL-3.0-only.txt"}
+    require({p.name for p in directory.iterdir() if p.is_file()} == assets | {"SHA256SUMS"},
+            "发布文件名单必须恰好包含两个 APK、GPL 文本和 SHA256SUMS")
     sums = {}
     for line in (directory / "SHA256SUMS").read_text().splitlines():
         match = re.fullmatch(r"([0-9a-f]{64})  ([^/\\]+)", line)
@@ -206,73 +167,36 @@ def verify_assets(directory):
     require(set(sums) == assets, "SHA256SUMS 文件名单不完整")
     for name, digest in sums.items():
         require(sha(directory / name) == digest, f"制品校验失败：{name}")
-    with tempfile.TemporaryDirectory(prefix="hongguo-verify-") as temporary:
-        stage = Path(temporary)
-        unpack((directory / (stem + "-source.tar.gz")).read_bytes(), stage, stem)
-        source = stage / stem
-        record = (source / "SOURCE_REVISION.txt").read_text()
-        match = re.search(r"^hongguo-app ([0-9a-f]{40})$", record, re.M)
-        require(match, "对应源码缺少完整提交号")
-        commit = match[1]
-        expected = check_tree(source, commit, ROOT)
-        actual = {str(p.relative_to(source)) for p in source.rglob("*") if p.is_file()
-                  and not str(p.relative_to(source)).startswith("vendor/")}
-        require(actual == expected | {"SOURCE_REVISION.txt"}, "项目归档包含提交外文件")
-        require({p.name for p in (source / "vendor").iterdir()} == {"librempeg", "mbedtls-3.6.7.tar.bz2"}, "vendor 文件集合不符")
-        check_native(source)
-        require(stem == "hongguo-app-v" + version(source)[0], "发布文件名与版本不符")
-        require(sha(source / "vendor/mbedtls-3.6.7.tar.bz2") == TLS_SHA, "TLS 源码归档摘要不符")
-        require(sha(directory / "GPL-3.0-only.txt") == sha(source / "licenses/GPL-3.0-only.txt"), "许可证与源码不符")
-        check_embedded_git(source / "vendor/librempeg")
-        for abi, apk in apks.items():
-            require(apk_abi(apk) == abi, f"APK 架构与文件名不符：{apk.name}")
-            check_apk(apk, source, commit)
+    require(sha(directory / "GPL-3.0-only.txt") == sha(root / "licenses/GPL-3.0-only.txt"),
+            "许可证与源码不符")
+    require(stem == "hongguo-app-v" + version(root)[0], "发布文件名与版本不符")
+    commit = clean_commit(root)
+    for abi, apk in apks.items():
+        require(apk_abi(apk) == abi, f"APK 架构与文件名不符：{apk.name}")
+        check_apk(apk, root, commit)
     return commit
 
 
-def stage_librempeg(source, target):
-    require(clean_commit(source) == REVISION, "librempeg 不是固定的干净提交")
-    # long: 仅封装当前提交与完整 tree 对象，生成独立浅库；不复制本机配置、hooks、reflog 或远端凭据。
-    objects = git("rev-list", "--objects", "--no-object-names", REVISION + "^{tree}", cwd=source)
-    pack = git("pack-objects", "--stdout", cwd=source, data=REVISION.encode() + b"\n" + objects)
-    target.mkdir(parents=True)
-    git("init", "--template=", cwd=target)
-    git("index-pack", "--stdin", cwd=target, data=pack)
-    (target / ".git/shallow").write_text(REVISION + "\n")
-    (target / ".git/HEAD").write_text(REVISION + "\n")
-    git("read-tree", REVISION, cwd=target)
-    git("checkout-index", "--all", cwd=target)
-    check_embedded_git(target)
-
-
-def package(output, librempeg, tls):
-    commit = clean_commit()
-    manifest = check_native(ROOT)
-    apks = apk_paths(ROOT)
+def package(output, root=ROOT):
+    commit = clean_commit(root)
+    check_native(root)
+    apks = apk_paths(root)
     for apk in apks.values():
-        check_apk(apk, ROOT, commit)
-    require(sha(tls) == TLS_SHA, "Mbed TLS 源码归档摘要不符")
+        check_apk(apk, root, commit)
+    license_text = root / "licenses/GPL-3.0-only.txt"
+    require(license_text.is_file(), "缺少 GPL 许可证文本")
     require(not output.exists(), "输出目录已存在，请指定新目录")
-    name, code = version(ROOT)
+    name, _ = version(root)
     stem = "hongguo-app-v" + name
     with tempfile.TemporaryDirectory(prefix="hongguo-package-") as temporary:
-        stage = Path(temporary)
-        source = stage / stem
-        unpack(git("archive", "--format=tar", "--prefix=" + stem + "/", commit), stage, stem)
-        stage_librempeg(librempeg, source / "vendor/librempeg")
-        shutil.copyfile(tls, source / "vendor/mbedtls-3.6.7.tar.bz2")
-        (source / "SOURCE_REVISION.txt").write_text(f"hongguo-app {commit}\nversion {name} / {code}\n"
-            f"librempeg {REVISION}\nMbed TLS 3.6.7 SHA256 {TLS_SHA}\nnative library SHA256 {manifest['sha256']}\n")
-        prepared = stage / "assets"
+        prepared = Path(temporary) / "assets"
         prepared.mkdir()
-        with tarfile.open(prepared / (stem + "-source.tar.gz"), "w:gz") as archive:
-            archive.add(source, arcname=stem)
         for abi, apk in apks.items():
             shutil.copyfile(apk, prepared / f"{stem}-{APK_NAMES[abi]}.apk")
-        shutil.copyfile(source / "licenses/GPL-3.0-only.txt", prepared / "GPL-3.0-only.txt")
+        shutil.copyfile(license_text, prepared / "GPL-3.0-only.txt")
         (prepared / "SHA256SUMS").write_text("".join(f"{sha(p)}  {p.name}\n" for p in sorted(prepared.iterdir())))
-        verify_assets(prepared)
-        require(clean_commit() == commit, "打包期间源码发生变化")
+        verify_assets(prepared, root)
+        require(clean_commit(root) == commit, "打包期间源码发生变化")
         output.parent.mkdir(parents=True, exist_ok=True)
         shutil.copytree(prepared, output)
 
@@ -283,11 +207,9 @@ def main():
     check = sub.add_parser("check", help="检查当前原生库；可附加检查 APK")
     check.add_argument("--apk", type=Path)
     sub.add_parser("build", help="干净源码执行完整测试和正式构建")
-    pack = sub.add_parser("package", help="从已提交源码及正式 APK 生成四项资产")
-    pack.add_argument("--librempeg-source", type=Path, required=True)
-    pack.add_argument("--mbedtls-archive", type=Path, required=True)
+    pack = sub.add_parser("package", help="从已提交源码及正式 APK 生成两个 APK 资产")
     pack.add_argument("--output", type=Path, required=True)
-    verify = sub.add_parser("verify", help="重新校验四项资产和对应源码")
+    verify = sub.add_parser("verify", help="重新校验发布资产和对应源码")
     verify.add_argument("--assets", type=Path, required=True)
     args = parser.parse_args()
     if args.command == "check":
@@ -305,7 +227,7 @@ def main():
         for apk in apk_paths(ROOT).values():
             check_apk(apk, ROOT, commit)
     elif args.command == "package":
-        package(args.output.resolve(), args.librempeg_source.resolve(), args.mbedtls_archive.resolve())
+        package(args.output.resolve())
     else:
         verify_assets(args.assets.resolve())
     print("校验通过：" + args.command)

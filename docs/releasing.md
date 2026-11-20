@@ -25,12 +25,12 @@ Debug 和 Release 均按 ABI 拆成两个包：Debug 输出为 `app/build/output
 
 ## 当前发布方式
 
-- 发布到私有 `hongguo-app` 仓库，包含两个架构的正式签名 APK、对应源码归档与 SHA-256 清单。
-- 版本 `0.1.56` / versionCode `42`，包名保持 `com.duanju.player`，正式签名已重新生成；`arm64-v8a` 包面向手机，`armeabi-v7a` 包面向 32 位投影仪/电视盒子。v0.1.52 及更早版本需卸载后安装，卸载会清除本机应用数据。电视/投影仪适配边界见 [television.md](television.md) 与 [release-v0.1.53.md](release-v0.1.53.md)。
+- 发布到私有 `hongguo-app` 仓库，包含两个架构的正式签名 APK、GPL 许可证文本与 SHA-256 清单。不再随 Release 上传源码归档（每次生成 50 MB 以上 tar.gz 既慢又重复），需要源码时按同一 tag 从私有仓库 `git archive` 取得。
+- 版本 `0.1.57` / versionCode `43`，包名保持 `com.duanju.player`，正式签名已重新生成；`arm64-v8a` 包面向手机，`armeabi-v7a` 包面向 32 位投影仪/电视盒子。v0.1.52 及更早版本需卸载后安装，卸载会清除本机应用数据。电视/投影仪适配边界见 [television.md](television.md) 与 [release-v0.1.53.md](release-v0.1.53.md)。
 - 当前版本使用本机注册身份，APK 校验拒绝旧 `assets/native-api-profile.json`；源码中的历史测试 profile 保留研究用途。此前发布版本的内置行为以对应发布记录为准。
 - 常规发布前运行单测、Debug Lint、Debug/Release 构建，并核对签名证书。v0.1.50 在 Formovie Olaf 系列投影仪验证电视首页、遥控器播放器和 ARMv7 HEVC/AAC 实际播放；自 v0.1.51 起发布工具分别复核两个单 ABI APK 的签名、原生库、提交和源码资产一致性。
-- 对应源码归档还包含 `vendor/librempeg/` 的固定版本源码及独立 Git 元数据，可直接执行 `python3 tools/native/build_bvc2.py --source vendor/librempeg` 重建。源码包中的 `SOURCE_BUILD.md` 记录构建与安装步骤。
-- v0.1.41 原生媒体迁移增加 `vendor/mbedtls-3.6.7.tar.bz2` 和 `tools/native/patches/` 的对应源码交付项；发布归档不得遗漏这两项。原生构建脚本验证 TLS 归档摘要并在隔离副本应用补丁。
+- 历史源码归档（v0.1.56 及更早）仍包含 `vendor/librempeg/` 的固定版本源码及独立 Git 元数据，可直接执行 `python3 tools/native/build_bvc2.py --source vendor/librempeg` 重建；`SOURCE_BUILD.md` 记录构建与安装步骤。后续版本直接从仓库 checkout 构建。
+- v0.1.41 原生媒体迁移要求 `vendor/mbedtls-3.6.7.tar.bz2` 与 `tools/native/patches/` 并存才能重建原生库；原生构建脚本验证 TLS 归档摘要并在隔离副本应用补丁。仓库不保存 `vendor/`，重建前需自行准备（可从 v0.1.56 的源码归档解出复用）。
 
 ## 本地发布工具
 
@@ -43,13 +43,12 @@ python3 -m unittest discover -s tools -p 'test_release.py' -v
 
 # 正式分发准备必须先提交版本及全部源码，工作树（含未跟踪文件）必须干净。
 JAVA_HOME=$(/usr/libexec/java_home -v 17) python3 tools/release.py build
-python3 tools/release.py package \
-  --librempeg-source /path/to/pinned/librempeg \
-  --mbedtls-archive /path/to/mbedtls-3.6.7.tar.bz2 \
-  --output app/build/releases/new-assets
+python3 tools/release.py package --output app/build/releases/new-assets
 python3 tools/release.py verify --assets app/build/releases/new-assets
 ```
 
-`build` 刷新 APK 的 Git 元数据并执行单测、Debug/Release Lint 与构建，随后分别校验两个 ABI 的 APK。`package` 要求输出目录不存在，仅输出两个 APK、对应源码 tar.gz、GPL 和 SHA256SUMS 五项；说明文件和本地日志放在另一个目录。v0.1.53 正式证书 SHA-256 固定为 `499ff8ee58c1bc8eefe59eeeb970ef941691d2517e4ea5264cb56f2453cc0b6a`，包名、版本、Git 提交、单 ABI 原生库和 aapt 声明的 `native-code` 都与源码逐项核验，并检查 APK 不含旧共享设备身份。
+`build` 刷新 APK 的 Git 元数据并执行单测、Debug/Release Lint 与构建，随后分别校验两个 ABI 的 APK。`package` 要求输出目录不存在，仅输出两个 APK、GPL 许可证文本和 `SHA256SUMS` 四项（几秒内完成，不再生成源码 tar.gz）；说明文件和本地日志放在另一个目录。v0.1.53 正式证书 SHA-256 固定为 `499ff8ee58c1bc8eefe59eeeb970ef941691d2517e4ea5264cb56f2453cc0b6a`，包名、版本、Git 提交、单 ABI 原生库和 aapt 声明的 `native-code` 都与源码逐项核验，并检查 APK 不含旧共享设备身份。
 
-项目源码通过 `git archive` 取自提交；librempeg 仅封装固定提交及完整 tree 对象，生成可离线构建的独立浅库，不复制原 checkout 的 hooks、reflog 和本机配置。校验会拒绝路径穿越、链接、签名材料、本机配置、重复归档条目、额外资产和摘要不匹配。本机运行产生的设备身份、签名、媒体地址和内容密钥不进入源码归档。`verify` 需要当前仓库仍能读取资产所指的项目提交，以逐文件核对源码；APK 签名验证不需要私钥。此流程验证内容与来源一致，不承诺 APK 或压缩归档逐字节可重复。
+`verify` 直接在当前仓库工作树中逐文件核对 APK 声明的提交，因此要求工作树干净；不再解包源码归档，也不再需要 `vendor/`。APK 签名验证不需要私钥。此流程验证内容与来源一致，不承诺 APK 逐字节可重复。
+
+历史（v0.1.56 及更早的资产）：曾用 `git archive` 打包项目源码，并把 librempeg 固定提交及完整 tree 对象封装成独立浅库、附上 `vendor/mbedtls-3.6.7.tar.bz2`；当时的校验会拒绝路径穿越、链接、签名材料、本机配置、重复归档条目、额外资产和摘要不匹配。该流程已随源码归档一起移除，需要时用 `git show <tag>:tools/release.py` 查阅。
