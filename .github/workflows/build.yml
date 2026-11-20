@@ -28,6 +28,13 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      # long: Maven Central 对 GitHub 托管 runner 的共享 IP 段限流/封锁（403/429），
+      # Gradle 会把它报成“找不到坐标”；init 脚本改走 Google 镜像，真 Central 兑底。
+      - name: 安装 Gradle Maven Central 镜像改写脚本
+        run: |
+          mkdir -p ~/.gradle/init.d
+          cp .github/gradle/maven_central_mirror.gradle ~/.gradle/init.d/
+
       - name: 发布校验工具回归
         run: python3 -m unittest discover -s tools -p 'test_release.py' -v
 
