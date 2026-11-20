@@ -1,6 +1,6 @@
 # 接口与签名（当前实现）
 
-更新：2026-11-16。对应版本 `0.1.53` / versionCode `39`。本文只描述当前 APK 的运行链路，历史取证与旧配方接口已移除，如需追溯请查看 git 历史。
+更新：2026-11-20。当前源码基于 `0.1.55` / versionCode `41`，包含尚未发版的播放入口修复。历史取证与旧配方接口已移除，如需追溯请查看 git 历史。
 
 应用直连上游新版接口，不经过自建服务。所有请求由 `app/src/main/java/com/duanju/player/core/nativeapi/NewApiClient.kt` 统一发出，签名与身份分别由 `GuoAppSigner.kt`、`GuoAppDevices.kt` 提供。
 
@@ -18,6 +18,10 @@
 
 系列关系与上线时间另参考同一仓库提交 `0f587ed7ca57f0f8c5d7f75485cac5842c180aa5` 及公开站源 `provider_detail_metadata.go`、`provider_sort_metadata.go`。
 
+2026-11-20 对照 `Xanerix/guoapp` 当前提交 `e29bb189db25f1cf5f1d81e4a20ee2383916afb1`
+及其独立红果模块 `guoapp-modules/hongguo` 提交 `dc5ae4997a4a27c6b7f009bbd1eda7d6776916ab`（1.0.4）。
+模块仍以 `multi_video_model/player/v1` 为主入口，没有本文新增的 V5 批量入口回退。
+
 上游以 GPLv3 发布，本项目改编文件使用 GPL-3.0-only，许可与完整来源见 [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md)。上游变更不代表本项目已验证，调整接口或签名前应先对照该仓库当前实现与本文记录，再补真机验收。
 
 ## 端点一览
@@ -31,6 +35,7 @@
 | 剧集详情 | POST | `https://api5-normal-sinfonlineb.fqnovel.com/novel/player/video_detail/v1/` | `detail()` |
 | 系列关系 | GET | `https://api5-normal-sinfonlineb.fqnovel.com/reading/bookapi/plan/v/` | `seasons()` |
 | 播放模型（V5） | POST | `https://api5-normal-sinfonlinea.fqnovel.com/novel/player/multi_video_model/player/v1/` | `playback()` / `PlaybackV5` |
+| 播放模型（V5 空响应回退） | POST | `https://api5-normal-sinfonlinea.fqnovel.com/novel/player/multi_video_model/v1/` | `playbackModelAt()` / `PlaybackV5` |
 | 兼容播放模型（回退） | POST | `https://api5-normal-sinfonlineb.fqnovel.com/novel/player/multi_video_model/v1/` | `referencePlayback()` |
 | 兼容媒体资源 | GET | `fallback_api` 返回的 `https://vas-lf-x.snssdk.com/video/fplay/...` | `referencePlayback()` |
 | 首页分类流 | POST | `https://api5-normal-sinfonlineb.fqnovel.com/reading/distribution/category/landpage/v/` | `home()`（历史页 `LibraryFragment` 使用） |
@@ -58,19 +63,28 @@ UI 侧输入防抖 250ms，只对正在编辑的关键词请求；提交搜索�
 - 与 guoapp 一致的主/辅双身份：首次需要身份时调用注册接口，返回 `device_id` / `install_id`；两者必须是 1～32 位数字且不能全为 0。
 - 身份以 `schema=2` 的 JSON 保存在 `SharedPreferences("guoapp-device-v2")` 键 `identity`（`primary`/`helper` 两槽）；旧 `schema=1` 单身份格式升级迁移为主身份；保存成功后才发布给并发请求。
 - 通用请求只用主身份；取流失败时依次换辅助身份、轮换新注册的辅助设备重试（与 guoapp `appMedia` 一致的三 lane）。
-- 空正文（`Kind.EMPTY`）触发设备轮换重试，每条 lane 最多 3 次；业务拒绝不换号。
+- 播放主入口空正文（`Kind.EMPTY`）时，先使用相同身份、请求体及 V5 签名访问批量入口；两者均为空才触发设备轮换，每条 lane 最多 3 次。通用请求沿用原有空响应轮换；业务拒绝不换号。
 - 服务端明确拒绝（4xx、业务错误、结构错误）后冷却 10 分钟；5xx 与网络错误不冷却。
 - APK 不打包共享 profile；`assets/native-api-profile.json` 会被发布校验拒绝。
 
 ## V5 播放链路（0.1.54 起）
 
 - 端点：`POST https://api5-normal-sinfonlinea.fqnovel.com/novel/player/multi_video_model/player/v1/`
+- 主入口空正文时，在同域名改用 `/novel/player/multi_video_model/v1/`。这个入口仍须 V5 签名，与 `referencePlayback()` 的旧签名兼容入口不同。
 - 播放 query 使用独立版本 `74332` / `7.4.3.32`、`channel=vivo_8662_64`、`device_type=PGT-AN10`、`os_version=12`，并带 `_rticket`；不再使用 Gorgon/Argus/Ladon。
 - 签名：`X-Khronos` + `X-Helios` + `X-Medusa` + `X-SS-STUB`，由 `PlaybackV5` 按上游 `guoapp-modules/hongguo 1.0.2` 的 V5 算法生成（hash/carrier/helios/medusa 与上游逐字节一致，见 `PlaybackV5Test`）。
 - body：`{"biz_param":{"detail_page_version":0,"device_level":3,"disable_digg_stat":false,"disable_video_relate_book":false,"need_all_video_definition":true,"need_mp4_align":false,"use_os_player":false,"use_server_dns":false,"video_platform":1024},"mixed_video_id_map":{"1004":["<vid>"]},"dr_scene":"player"}`。
 - 响应：`data["1004"]["<vid>"].video_model`（对象/JSON 字符串/Base64），再交给既有 `GuoAppPlayback.parse`。
-- 旧 `/novel/player/video_model/v1/` 对当前服务端返回 `200 + 空正文`，不再作为主链路；仅在 `EMPTY/STRUCTURE` 时回退到兼容播放模型。
-- 设备身份：与 guoapp 相同的自注册身份直接用于播放；空正文按 lane 轮换设备重试，全部失败后回退兼容播放模型。
+- 每个入口先等待全局请求间隔，再重新签名；同一身份下两个请求使用完全相同的分集 ID、清晰度参数和 body 字节。
+- 旧 `/novel/player/video_model/v1/` 不再作为主链路。两条 V5 入口与身份轮换都失败后，保留既有 `EMPTY/STRUCTURE` 旧兼容链；403/429、业务拒绝及网络错误不会触发入口回退。
+- 两个入口共用 `parsePlayerModel()`，严格按分集 ID 取模型。继续保留 480p/720p/1080p 选择、同档备用地址以及 ByteVC2 原生软解资源，不套用服务器端过滤 ByteVC2 的规则。
+
+### 2026-11-20 空响应定位
+
+Kotlin 真实请求复现：同一新注册身份、`device_level=3`、V5 签名下，主入口返回 HTTP 200、
+0 字节；仅更换为同域批量入口后返回约 24 KiB JSON、1080p 媒体和可解析的 16 字节内容密钥。
+这与 Web 项目本次故障相同：原入口空响应，旧签名回退不能恢复。空响应没有上游原因码，
+不能把它直接解释为设备失效。安卓实现已经在排队后签名，也没有 Web 设备池的 A → B → A 循环。
 
 ## 播放模型解析
 
@@ -83,7 +97,8 @@ UI 侧输入防抖 250ms，只对正在编辑的关键词请求；提交搜索�
 5. 选择不高于请求清晰度的最高档；同档优先 `h264/avc1`，其次 `hevc/h265/bytevc1`，最后 `bytevc2/bvc2`。
 6. 主地址之外的地址作为 `alternatives`，供播放失败时切换线路。
 
-`playback()` 在遇到 `EMPTY` 或 `STRUCTURE` 错误时回退到兼容播放模型；兼容地址解析后再请求资源，校验 `key_seed` 解密结果必须是安全 HTTPS。
+`playback()` 首先处理 V5 主入口的 `EMPTY`：切换同身份的 V5 批量入口。
+之后才按既有 `EMPTY/STRUCTURE` 规则尝试辅助身份与旧兼容播放模型；兼容地址解析后再请求资源，校验 `key_seed` 解密结果必须是安全 HTTPS。
 
 ## 错误与限制
 
@@ -92,6 +107,31 @@ UI 侧输入防抖 250ms，只对正在编辑的关键词请求；提交搜索�
 - 单次请求连接超时 10 秒、读取超时 20 秒、总期限 35 秒；响应上限 16MB；不跟随重定向。
 - 全局请求间隔约 300ms（`awaitRequestSlot`），避免并发触发上游限流。
 - 诊断日志只记录路由、阶段、异常类型与耗时，不拼接含签名参数的 URL。
+- V5 主入口标记为 `playback_v5`，V5 批量入口标记为 `multi_model_v5`，旧签名批量入口仍为 `multi_model`；回退事件记录 `reason=empty`，不记录设备身份或密钥。
+
+## 播放恢复验证
+
+普通单测 `PlaybackEndpointRecoveryTest` 覆盖同身份入口回退、精确分集与 body、V5 签名、画质和
+密钥绑定、ByteVC2 保留、取消、HTTP/业务/网络错误以及先尝试两入口后轮换身份。
+`NativeApiClientTest` 继续覆盖两条 V5 入口耗尽后的旧签名兼容链。
+
+显式联网验收（临时注册身份只存在进程内，不读取手机或 Web 服务的设备池）：
+
+```sh
+HONGGUO_PLAYBACK_RECOVERY_ACCEPTANCE=1 ./gradlew :app:testDebugUnitTest --tests '*PlaybackRecoveryLiveAcceptanceTest' --rerun-tasks
+```
+
+可选设置 `HONGGUO_PLAYBACK_RECOVERY_FFMPEG=/path/to/ffmpeg`，额外完整下载两部剧首集，
+使用 Kotlin `NativeRemoteVideo` 解密后验证文件开头和中段的音视频解码。报告在
+`app/build/reports/playback-recovery/acceptance.json`，只包含分集号、清晰度、字节数及验证结果；临时视频自动删除。
+
+2026-11-20 实测结果：
+
+- 《公路求生榜一说她要走到公路尽头第三季》第 1/104/207 集、《0174号奖券》第 1/45/88 集，均取得 1080p，并通过开头和中段的 Range/CENC 解密读取。
+- 两部首集完整下载，FFmpeg 开头和中段各解码 3 秒，音视频双轨正常；指定 720p 时两部均返回 720p。
+- 全程只使用首次注册的身份，没有因主入口空响应反复注册设备。
+
+本次没有连接手机或投影仪，尚未执行真机播放验收；JVM 联网与解码验证不能覆盖设备硬解、画面渲染和遥控器操作。
 
 ## 维护约定
 

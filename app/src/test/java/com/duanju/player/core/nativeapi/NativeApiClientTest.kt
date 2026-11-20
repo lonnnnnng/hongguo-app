@@ -311,19 +311,25 @@ class NativeApiClientTest {
                         JSONObject().put("main_url", "https://cdn.invalid/fallback.mp4")
                             .put("codec_type", codec))))).toString()
             }
-            FakeConnection(url, payload)
+            // long: 同路径的新 V5 回退也为空时，才应进入既有旧签名兼容链。
+            object : FakeConnection(url, payload) {
+                override fun getInputStream() = if (url.path == "/novel/player/multi_video_model/v1/" &&
+                    getRequestProperty("X-Medusa") != null) ByteArrayInputStream(byteArrayOf()) else super.getInputStream()
+            }
         }
         try {
             val playback = NewApiClient.playback("12345", "synthetic-vid")
             assertEquals("https://cdn.invalid/fallback.mp4", playback.url)
-            // long: 与 guoapp 一致：主/辅/轮换辅三条 lane；空正文每条 lane 再轮换 3 次设备（12 请求），结构异常不轮换（3 请求）。
-            val laneRequests = if (primary.isEmpty()) 12 else 3
-            assertEquals(List(laneRequests) { "/novel/player/multi_video_model/player/v1/" } +
+            // long: 空正文先尝试同身份 V5 批量入口；三个 lane 耗尽后仍保留旧签名兼容链。
+            val lanePaths = if (primary.isEmpty()) List(12) {
+                listOf("/novel/player/multi_video_model/player/v1/", "/novel/player/multi_video_model/v1/")
+            }.flatten() else List(3) { "/novel/player/multi_video_model/player/v1/" }
+            assertEquals(lanePaths +
                 listOf("/novel/player/multi_video_model/v1/", "/video/fplay/synthetic"),
                 requests.map { it.path })
             assertEquals("api5-normal-sinfonlinea.fqnovel.com", requests[0].host)
-            assertTrue(requests.subList(0, laneRequests).all { it.host == "api5-normal-sinfonlinea.fqnovel.com" })
-            assertEquals("api5-normal-sinfonlineb.fqnovel.com", requests[laneRequests].host)
+            assertTrue(requests.subList(0, lanePaths.size).all { it.host == "api5-normal-sinfonlinea.fqnovel.com" })
+            assertEquals("api5-normal-sinfonlineb.fqnovel.com", requests[lanePaths.size].host)
             assertEquals("vas-lf-x.snssdk.com", requests.last().host)
         } finally {
             NewApiClient.openConnection = previous
@@ -475,7 +481,7 @@ class NativeApiClientTest {
         java.net.URLDecoder.decode(pair[0], "UTF-8") to java.net.URLDecoder.decode(pair.getOrElse(1) { "" }, "UTF-8")
     }
 
-    private class FakeConnection(url: URL, private val payload: String) : HttpURLConnection(url) {
+    private open class FakeConnection(url: URL, private val payload: String) : HttpURLConnection(url) {
         val body = ByteArrayOutputStream()
         override fun connect() = Unit
         override fun disconnect() = Unit

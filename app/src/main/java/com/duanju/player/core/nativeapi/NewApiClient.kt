@@ -17,6 +17,8 @@ import org.json.JSONObject
 object NewApiClient {
     private const val HOST_B = "https://api5-normal-sinfonlineb.fqnovel.com"
     private const val HOST_PLAYER = "https://api5-normal-sinfonlinea.fqnovel.com"
+    private const val PLAYBACK_PATH = "/novel/player/multi_video_model/player/v1/"
+    private const val PLAYBACK_FALLBACK_PATH = "/novel/player/multi_video_model/v1/"
     private const val PLAYBACK_UA = "com.phoenix.read/73932 (Linux; U; Android 12; zh_CN_#Hans; PGT-AN10; Build/V417IR;tt-ok/3.12.13.20)"
     // long: 联想接口独立域名且不签名；带 www 会 301，直接用裸域省一次跳转。
     private const val SUGGEST_URL = "https://hongguoduanju.com/incent_resource/suggestion"
@@ -24,7 +26,7 @@ object NewApiClient {
     internal var diagnosticLogger: (String) -> Unit = { Log.w("NewApiClient", it) }
     @Volatile internal var configuredProfile: NativeApiProfile? = null
     @Volatile internal var registeredDevices: GuoAppDevices? = null
-    // long: 与 guoapp 一致：空正文视为设备身份失效，同一 lane 内最多轮换注册 3 次新设备。
+    // long: 空正文也可能是入口不可用，播放先切同签名入口，再按现有上限轮换身份。
     private const val DEVICE_ROTATIONS = 3
     private val NO_MODEL = setOf(ApiException.Kind.EMPTY, ApiException.Kind.STRUCTURE)
 
@@ -323,7 +325,7 @@ object NewApiClient {
         return referencePlayback(videoId, quality, cancellation)
     }
 
-    /** long: 单个设备身份的 V5 取流 lane；空正文按 guoapp 语义轮换注册新设备后重试。 */
+    /** long: 单个设备身份先尝试两个 V5 入口，均空响应后才轮换，避免入口故障时无效注册。 */
     private fun appMediaPlayback(devices: GuoAppDevices, videoId: String, quality: String,
         helper: Boolean, cancellation: TaskCancellation?): Playback {
         val body = JSONObject()
@@ -343,21 +345,33 @@ object NewApiClient {
         var identity = devices.ensure(cancellation, helper)
         var rotations = 0
         while (true) {
-            awaitRequestSlot(cancellation)
-            val signed = PlaybackV5.sign(
-                HOST_PLAYER + "/novel/player/multi_video_model/player/v1/",
-                PlaybackV5.playbackQuery(identity.deviceId, identity.installId), bytes, System.currentTimeMillis())
-            val request = NativeSigner.Request(
-                signed.url, signed.headers + mapOf("Accept" to "application/json", "User-Agent" to PLAYBACK_UA), bytes)
             try {
-                return parsePlayerModel(send(request, cancellation), videoId, quality)
+                val doc = try {
+                    playbackModelAt(PLAYBACK_PATH, identity, bytes, cancellation)
+                } catch (error: ApiException) {
+                    // long: 批量入口仍要求 V5，沿用同一身份和精确 body；不能套用旧兼容链的 Gorgon 签名。
+                    if (error.kind != ApiException.Kind.EMPTY) throw error
+                    cancellation?.check()
+                    diagnosticLogger("route=playback_v5 result=fallback reason=empty target=multi_model_v5")
+                    playbackModelAt(PLAYBACK_FALLBACK_PATH, identity, bytes, cancellation)
+                }
+                return parsePlayerModel(doc, videoId, quality)
             } catch (error: ApiException) {
                 if (error.kind != ApiException.Kind.EMPTY || rotations >= DEVICE_ROTATIONS) throw error
-                // long: 空正文视为当前身份失效，注册新设备后重试；业务拒绝不换号，避免无界重试掩盖签名错误。
+                // long: 两个入口均为空才更换身份；业务拒绝不换号，避免无界重试掩盖接口错误。
                 rotations++
                 identity = devices.ensure(cancellation, helper, rejected = identity)
             }
         }
+    }
+
+    private fun playbackModelAt(path: String, identity: GuoAppIdentity, bytes: ByteArray,
+        cancellation: TaskCancellation?): JSONObject {
+        awaitRequestSlot(cancellation)
+        val signed = PlaybackV5.sign(HOST_PLAYER + path,
+            PlaybackV5.playbackQuery(identity.deviceId, identity.installId), bytes, System.currentTimeMillis())
+        return send(NativeSigner.Request(signed.url,
+            signed.headers + mapOf("Accept" to "application/json", "User-Agent" to PLAYBACK_UA), bytes), cancellation)
     }
 
     private fun parsePlayerModel(doc: JSONObject, videoId: String, quality: String): Playback {
@@ -530,7 +544,9 @@ object NewApiClient {
         val route = when {
             uri.host == "vas-lf-x.snssdk.com" -> "fallback_content"
             uri.rawPath.endsWith("/novel/player/video_model/v1/") -> "playback_model"
-            uri.rawPath.endsWith("/novel/player/multi_video_model/v1/") -> "multi_model"
+            uri.rawPath.endsWith(PLAYBACK_PATH) -> "playback_v5"
+            uri.rawPath.endsWith(PLAYBACK_FALLBACK_PATH) ->
+                if (request.headers.keys.any { it.equals("X-Medusa", ignoreCase = true) }) "multi_model_v5" else "multi_model"
             uri.rawPath.contains("/search/") -> "search"
             uri.rawPath.contains("/plan/") -> "series"
             uri.rawPath.contains("/cell/change/") -> "ranking"
