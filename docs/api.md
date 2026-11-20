@@ -1,6 +1,6 @@
 # 接口与签名（当前实现）
 
-更新：2026-11-20。当前源码基于 `0.1.55` / versionCode `41`，包含尚未发版的播放入口修复。历史取证与旧配方接口已移除，如需追溯请查看 git 历史。
+更新：2026-11-20。当前源码基于 `0.1.56` / versionCode `42`。历史取证与旧配方接口已移除，如需追溯请查看 git 历史。
 
 应用直连上游新版接口，不经过自建服务。所有请求由 `app/src/main/java/com/duanju/player/core/nativeapi/NewApiClient.kt` 统一发出，签名与身份分别由 `GuoAppSigner.kt`、`GuoAppDevices.kt` 提供。
 
