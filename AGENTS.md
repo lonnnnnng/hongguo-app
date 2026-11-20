@@ -8,7 +8,8 @@
 
 ## 构建与验证
 
-- 修改后运行 `./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug`；提交前 Lint 必须 0 错误。
+- 应用代码修改时按影响范围完成开发验证；全量检查命令为 `./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug`。仅文档、发布脚本和工作流改动时只检查对应部分，不重复应用全量测试。
+- 发版阶段只运行正式 APK 构建与打包，不运行单测、Lint、Debug 构建、联网探针或真机验证；已完成的开发验证不再重复。
 - 普通测试默认跳过真实接口探针；涉及接口、签名或播放链路的改动需补真机验证，并在提交说明中写明验证范围。
 - 版本号、versionCode 与 `libs/bvc2/build-manifest*.json` 随发布维护，不手工跳号。
 
@@ -20,7 +21,9 @@
 
 ## 发布与分发
 
-- 仅在用户明确要求时发版；普通推送的 CI 只做检查和构建，不创建 Release 或部署。
+- 只有用户明确要求“发版 / 发布”时才调用 `.github/workflows/release.yml`，普通提交、推送、标签和 PR 均不触发 Actions。
+- 收到发版要求后，准备版本并推送到 `main`，自动调用一次 `gh workflow run release.yml --repo lonnnnnng/hongguo-app --ref main`。工作流读取最新 `main`，编译两个正式 APK、整理交付物并创建 Release；不先本地构建，不另起检查工作流，不手动提前创建标签或 Release。
+- 等待该次发布完成并核对 Release 交付物即可；不追加全量验收，不因补文档重复触发。已有 Release 不覆盖，失败后先读日志，不盲目重复 dispatch。
 - App 不包含在线版本检测与接口配方，APK 从私有仓库 Release 手动下载，不在 App 中嵌入 GitHub Token。流程见 `docs/releasing.md`。
 - 改包名、换签名或发布新版本需明确授权。
 

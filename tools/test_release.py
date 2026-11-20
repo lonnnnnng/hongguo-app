@@ -9,6 +9,38 @@ import release
 
 
 class ReleaseValidationTest(unittest.TestCase):
+    def test_release_build_only_compiles_release_once(self):
+        with patch.object(release, "clean_commit", return_value="a" * 40), \
+                patch.object(release.subprocess, "run") as run:
+            release.build()
+        run.assert_called_once()
+        command = run.call_args.args[0]
+        self.assertIn(":app:assembleRelease", command)
+        self.assertIn("--build-cache", command)
+        self.assertIn(["-x", ":app:lintVitalRelease"], [command[i:i + 2] for i in range(len(command) - 1)])
+        self.assertFalse(any("test" in arg.lower() or "debug" in arg.lower() for arg in command))
+
+    def test_packaging_creates_four_assets_without_rechecking_apks(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "licenses").mkdir()
+            (root / "licenses/GPL-3.0-only.txt").write_text("license")
+            for abi, apk in release.apk_paths(root).items():
+                apk.parent.mkdir(parents=True, exist_ok=True)
+                with zipfile.ZipFile(apk, "w") as archive:
+                    archive.writestr(f"lib/{abi}/libhongguo_bvc2.so", b"fixture")
+            assets = root / "assets"
+            with patch.object(release, "clean_commit", return_value="a" * 40), \
+                    patch.object(release, "version", return_value=("1.2.3", 4)), \
+                    patch.object(release, "check_apk") as check:
+                release.package(assets, root)
+            self.assertEqual(2, check.call_count)
+            self.assertEqual({"hongguo-app-v1.2.3-arm64-v8a.apk", "hongguo-app-v1.2.3-armeabi-v7a.apk",
+                              "GPL-3.0-only.txt", "SHA256SUMS"}, {p.name for p in assets.iterdir()})
+            for line in (assets / "SHA256SUMS").read_text().splitlines():
+                digest, name = line.split("  ")
+                self.assertEqual(digest, release.sha(assets / name))
+
     def test_dirty_or_untracked_source_cannot_be_packaged(self):
         for output in (b" M app/file.kt\n", b"?? forgotten.kt\n"):
             with patch.object(release, "git", return_value=output):

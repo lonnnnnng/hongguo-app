@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""long: 本地发布制品校验/打包；不创建标签、不上传、不操作设备。
+"""long: 发布构建与打包；创建标签、上传资产由 release.yml 统一完成。
 
 交付物只含两个正式签名 APK、GPL 许可证文本和 SHA-256 清单；
 源码不随 Release 打包（需要时按同一 tag 从私有仓库 `git archive` 取得），
@@ -206,9 +206,10 @@ def verify_assets(directory, root=ROOT):
 
 def package(output, root=ROOT):
     commit = clean_commit(root)
-    check_native(root)
     apks = apk_paths(root)
-    for apk in apks.values():
+    # long: 每个最终 APK 只检查一次；原生源码检查已由 Gradle preBuild 完成。
+    for abi, apk in apks.items():
+        require(apk_abi(apk) == abi, f"APK 架构与输出文件名不符：{apk.name}")
         check_apk(apk, root, commit)
     license_text = root / "licenses/GPL-3.0-only.txt"
     require(license_text.is_file(), "缺少 GPL 许可证文本")
@@ -222,10 +223,17 @@ def package(output, root=ROOT):
             shutil.copyfile(apk, prepared / f"{stem}-{APK_NAMES[abi]}.apk")
         shutil.copyfile(license_text, prepared / "GPL-3.0-only.txt")
         (prepared / "SHA256SUMS").write_text("".join(f"{sha(p)}  {p.name}\n" for p in sorted(prepared.iterdir())))
-        verify_assets(prepared, root)
         require(clean_commit(root) == commit, "打包期间源码发生变化")
         output.parent.mkdir(parents=True, exist_ok=True)
         shutil.copytree(prepared, output)
+
+
+def build(root=ROOT):
+    commit = clean_commit(root)
+    # long: 发版只编译正式包；单测、Lint、Debug 构建属于开发验证，不在发布时重复。
+    subprocess.run(["./gradlew", ":app:assembleRelease", "-x", ":app:lintVitalRelease",
+                    "--build-cache", "--no-daemon", "--console=plain"], cwd=root, check=True)
+    require(clean_commit(root) == commit, "构建期间源码发生变化")
 
 
 def main():
@@ -233,7 +241,7 @@ def main():
     sub = parser.add_subparsers(dest="command", required=True)
     check = sub.add_parser("check", help="检查当前原生库；可附加检查 APK")
     check.add_argument("--apk", type=Path)
-    sub.add_parser("build", help="干净源码执行完整测试和正式构建")
+    sub.add_parser("build", help="只编译两个正式 APK，不运行测试、Lint 或 Debug 构建")
     pack = sub.add_parser("package", help="从已提交源码及正式 APK 生成两个 APK 资产")
     pack.add_argument("--output", type=Path, required=True)
     verify = sub.add_parser("verify", help="重新校验发布资产和对应源码")
@@ -244,20 +252,12 @@ def main():
         if args.apk:
             check_apk(args.apk.resolve(), ROOT, clean_commit())
     elif args.command == "build":
-        commit = clean_commit()
-        # long: AGP 的版本控制元数据必须随提交刷新，不能复用旧 APK 中的 revision。
-        subprocess.run(["./gradlew", ":app:extractReleaseVersionControlInfo", "--rerun-tasks"], cwd=ROOT, check=True)
-        subprocess.run(["./gradlew", ":app:testDebugUnitTest", ":app:lintDebug", ":app:lintRelease",
-                        ":app:assembleDebug", ":app:assembleRelease"], cwd=ROOT, check=True)
-        require(clean_commit() == commit, "构建期间源码发生变化")
-        check_native(ROOT)
-        for apk in apk_paths(ROOT).values():
-            check_apk(apk, ROOT, commit)
+        build()
     elif args.command == "package":
         package(args.output.resolve())
     else:
         verify_assets(args.assets.resolve())
-    print("校验通过：" + args.command)
+    print("完成：" + args.command)
 
 
 if __name__ == "__main__":

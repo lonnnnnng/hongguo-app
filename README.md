@@ -2,14 +2,14 @@
 
 红果短剧 Android 客户端「短剧」，包名 `com.duanju.player`，源码仓库 `lonnnnnng/hongguo-app` 保持私有。应用直接调用红果新版接口，不依赖自建服务。
 
-当前版本 `0.1.53` / versionCode `39`。发布两个架构独立的正式包：`arm64-v8a` 供手机使用，`armeabi-v7a` 供 32 位投影仪/电视盒子使用；两者包名、签名与功能一致，只是原生库不同。v0.1.53 更换正式签名，旧签名安装需先卸载后安装，卸载会清除本机应用数据。
+当前版本 `0.1.57` / versionCode `43`。发布两个架构独立的正式包：`arm64-v8a` 供手机使用，`armeabi-v7a` 供 32 位投影仪/电视盒子使用；两者包名、签名与功能一致，只是原生库不同。v0.1.54 更换正式签名，旧签名安装需先卸载后安装，卸载会清除本机应用数据。
 
 ## 下载与安装
 
 | 设备 | 安装包 |
 | --- | --- |
-| 手机、平板（绝大多数 Android 设备） | `hongguo-app-v0.1.53-arm64-v8a.apk` |
-| 32 位投影仪、电视盒子（如 Formovie Olaf） | `hongguo-app-v0.1.53-armeabi-v7a.apk` |
+| 手机、平板（绝大多数 Android 设备） | `hongguo-app-v0.1.57-arm64-v8a.apk` |
+| 32 位投影仪、电视盒子（如 Formovie Olaf） | `hongguo-app-v0.1.57-armeabi-v7a.apk` |
 
 不确定架构时先装 `arm64-v8a`；系统提示「应用未安装」或解析失败再换 `armeabi-v7a`。覆盖升级需使用同一正式签名。
 
@@ -53,17 +53,13 @@ python3 tools/native/build_bvc2.py --abi armeabi-v7a --source <librempeg 源码�
 
 ## 发布
 
-发布到私有仓库 Release，包含两个架构的正式签名 APK、许可证与 SHA-256 清单。源码不随 Release 打包，需要时按同一 tag 从私有仓库 `git archive` 取得。发布工具要求 Python 3.12+、Git、Android Build Tools 36.0.0：
+只有用户明确要求“发版 / 发布”时，协作者才调用唯一的 `release.yml` 工作流；普通提交、推送、标签和 PR 均不启动 Actions。
 
 ```sh
-python3 -m unittest discover -s tools -p 'test_release.py' -v
-python3 tools/release.py check
-python3 tools/release.py build
-python3 tools/release.py package --output app/build/releases/vX
-python3 tools/release.py verify --assets app/build/releases/vX
+gh workflow run release.yml --repo lonnnnnng/hongguo-app --ref main
 ```
 
-CI 对 `main`、`codex/**` 和 PR 只执行单测、Lint、Debug 构建与发布工具测试，不创建 Release。细节见 [构建与分发](docs/releasing.md)。
+流水线读取最新 `main`，使用 Gradle 缓存编译两个正式签名 APK，并创建 Release、上传 APK、许可证和 SHA-256 清单。发布不运行单测、Lint 或 Debug 构建，也不重复本地构建。首次使用需配置既有正式签名的 Actions Secrets，细节见 [构建与分发](docs/releasing.md)。
 
 ## 文档
 
@@ -79,7 +75,7 @@ CI 对 `main`、`codex/**` 和 PR 只执行单测、Lint、Debug 构建与发布
 | [搜索分页](docs/search-pagination.md) | 分页、重试与去重边界 |
 | [guoapp 迁移](docs/guoapp-migration.md) | 签名移植与开发验收记录 |
 | [构建与分发](docs/releasing.md) | 签名、CI、发布流程 |
-| [最新发布记录](docs/release-v0.1.53.md) | v0.1.53 播放恢复与页面状态修复 |
+| [最新发布记录](docs/release-v0.1.57.md) | v0.1.57 交付物精简 |
 | [历史发布记录](docs/releases-history.md) | v0.1.38–v0.1.52 变更脉络 |
 | [源码重建](SOURCE_BUILD.md) | 从源码包重建原生库与 APK |
 | [第三方许可](THIRD_PARTY_NOTICES.md) | GPL/Apache/mbedTLS 声明 |

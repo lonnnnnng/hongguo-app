@@ -133,6 +133,8 @@ android.sourceSets.getByName("main").jniLibs.srcDir(rootProject.file("libs/bvc2"
 tasks.configureEach {
     if (name == "preBuild") dependsOn(verifyBvc2Library)
     if (name == "preReleaseBuild") dependsOn(verifyReleaseSigning)
+    // long: 每次正式构建刷新提交元数据，省去单独启动 Gradle 强制重跑元数据任务。
+    if (name == "extractReleaseVersionControlInfo") outputs.upToDateWhen { false }
 }
 
 dependencies {

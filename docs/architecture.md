@@ -63,7 +63,8 @@
 - `app/build.gradle.kts` 的 `verifyBvc2Library` 校验两份 `build-manifest*.json`、原生库、JNI 与源码摘要一致。
 - `splits.abi` 只启用 `arm64-v8a` 与 `armeabi-v7a`，关闭 universal APK：一次 `assembleRelease` 生成两个单 ABI 包，手机与 32 位投影仪分别安装。
 - `verifyReleaseSigning` 在缺少正式签名材料时中止 Release 构建。
-- 发布工具 `tools/release.py` 校验固定版本、每个 APK 的单 ABI 原生库、`native-code` 声明、Git 提交与资产摘要；单测见 `tools/test_release.py`。
+- 发布只通过 `release.yml` 的 `workflow_dispatch` 启动，普通推送与 PR 不运行 Actions。单个 job 读取最新 `main`、恢复 Gradle 缓存、编译双 ABI 正式包并创建 Release，不运行单测、Lint 或 Debug 构建。
+- 发布工具 `tools/release.py` 的 `build` 只启动一次正式构建，`package` 对每个 APK 检查一次签名、版本、ABI 与 Git 提交并生成摘要；诊断用的 `check`、`verify` 不在发布时重复运行。单测见 `tools/test_release.py`。
 - 常规检查：`./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug`。本次共 237 项单测，227 项通过、10 项联网探针默认跳过，Lint 0 错误；两个 ABI 的 Debug APK 均通过签名与原生库摘要校验。播放入口修复另行通过真实接口、下载解密和音视频解码验证，范围见 [接口与签名](api.md#播放恢复验证)；真机验收待有设备后执行。
 
 ## 相关文档
