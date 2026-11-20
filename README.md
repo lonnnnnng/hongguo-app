@@ -2,14 +2,14 @@
 
 红果短剧 Android 客户端「短剧」，包名 `com.duanju.player`，源码仓库 `lonnnnnng/hongguo-app` 保持私有。应用直接调用红果新版接口，不依赖自建服务。
 
-当前版本 `0.1.57` / versionCode `43`。发布两个架构独立的正式包：`arm64-v8a` 供手机使用，`armeabi-v7a` 供 32 位投影仪/电视盒子使用；两者包名、签名与功能一致，只是原生库不同。2026-11-20 已按用户要求准备新的正式签名，从下一次发布开始使用；已有 v0.1.57 及以前的安装需先卸载后安装新包，卸载会清除本机应用数据。
+当前版本 `0.1.58` / versionCode `44`。发布两个架构独立的正式包：`arm64-v8a` 供手机使用，`armeabi-v7a` 供 32 位投影仪/电视盒子使用；两者包名、签名与功能一致，只是原生库不同。2026-11-20 已按用户要求准备新的正式签名，从 v0.1.58 开始使用；已有 v0.1.57 及以前的安装需先卸载后安装新包，卸载会清除本机应用数据。
 
 ## 下载与安装
 
 | 设备 | 安装包 |
 | --- | --- |
-| 手机、平板（绝大多数 Android 设备） | `hongguo-app-v0.1.57-arm64-v8a.apk` |
-| 32 位投影仪、电视盒子（如 Formovie Olaf） | `hongguo-app-v0.1.57-armeabi-v7a.apk` |
+| 手机、平板（绝大多数 Android 设备） | `hongguo-app-v0.1.58-arm64-v8a.apk` |
+| 32 位投影仪、电视盒子（如 Formovie Olaf） | `hongguo-app-v0.1.58-armeabi-v7a.apk` |
 
 不确定架构时先装 `arm64-v8a`；系统提示「应用未安装」或解析失败再换 `armeabi-v7a`。覆盖升级需使用同一正式签名。
 
@@ -75,7 +75,7 @@ gh workflow run release.yml --repo lonnnnnng/hongguo-app --ref main
 | [搜索分页](docs/search-pagination.md) | 分页、重试与去重边界 |
 | [guoapp 迁移](docs/guoapp-migration.md) | 签名移植与开发验收记录 |
 | [构建与分发](docs/releasing.md) | 签名、CI、发布流程 |
-| [最新发布记录](docs/release-v0.1.57.md) | v0.1.57 交付物精简 |
+| [最新发布记录](docs/release-v0.1.58.md) | v0.1.58 按需自动发布与新签名 |
 | [历史发布记录](docs/releases-history.md) | v0.1.38–v0.1.52 变更脉络 |
 | [源码重建](SOURCE_BUILD.md) | 从源码包重建原生库与 APK |
 | [第三方许可](THIRD_PARTY_NOTICES.md) | GPL/Apache/mbedTLS 声明 |

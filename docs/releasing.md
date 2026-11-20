@@ -33,7 +33,7 @@ GitHub 页面上的触发类型是 `workflow_dispatch`：协作者收到发版�
 | `HONGGUO_KEYSTORE_BASE64` | 现有正式 keystore 文件的单行 Base64 |
 | `HONGGUO_SIGNING_PROPERTIES_BASE64` | 现有 `keystore.properties` 文件的单行 Base64，含 `storePassword`、`keyAlias`、`keyPassword` |
 
-2026-11-20 经用户授权重新生成正式签名，证书 SHA-256 为 `3f731e5d5570cc10b8e6d45e70b6fe0e6a5079a89ac8296d44653e57890d9a4a`，发布工具按此指纹校验。下一次发布开始使用新签名，已有 v0.1.57 及以前的 Release 保持原签名；安装新签名包需要先卸载旧包。
+2026-11-20 经用户授权重新生成正式签名，证书 SHA-256 为 `3f731e5d5570cc10b8e6d45e70b6fe0e6a5079a89ac8296d44653e57890d9a4a`，发布工具按此指纹校验。从 v0.1.58 开始使用新签名，已有 v0.1.57 及以前的 Release 保持原签名；安装新签名包需要先卸载旧包。
 
 工作流只覆盖配置里的 `storeFile` 路径，材料写入 runner 临时目录，任务结束删除，不进入源码、缓存或 Release。`GITHUB_TOKEN` 由 Actions 提供，无需配置个人 Token。后续发布复用这套签名，不再重复生成。
 
