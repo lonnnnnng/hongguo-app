@@ -2,7 +2,7 @@
 
 红果短剧 Android 客户端「短剧」，包名 `com.duanju.player`，源码仓库 `lonnnnnng/hongguo-app` 保持私有。应用直接调用红果新版接口，不依赖自建服务。
 
-当前版本 `0.1.57` / versionCode `43`。发布两个架构独立的正式包：`arm64-v8a` 供手机使用，`armeabi-v7a` 供 32 位投影仪/电视盒子使用；两者包名、签名与功能一致，只是原生库不同。v0.1.54 更换正式签名，旧签名安装需先卸载后安装，卸载会清除本机应用数据。
+当前版本 `0.1.57` / versionCode `43`。发布两个架构独立的正式包：`arm64-v8a` 供手机使用，`armeabi-v7a` 供 32 位投影仪/电视盒子使用；两者包名、签名与功能一致，只是原生库不同。2026-11-20 已按用户要求准备新的正式签名，从下一次发布开始使用；已有 v0.1.57 及以前的安装需先卸载后安装新包，卸载会清除本机应用数据。
 
 ## 下载与安装
 
@@ -59,7 +59,7 @@ python3 tools/native/build_bvc2.py --abi armeabi-v7a --source <librempeg 源码�
 gh workflow run release.yml --repo lonnnnnng/hongguo-app --ref main
 ```
 
-流水线读取最新 `main`，使用 Gradle 缓存编译两个正式签名 APK，并创建 Release、上传 APK、许可证和 SHA-256 清单。发布不运行单测、Lint 或 Debug 构建，也不重复本地构建。首次使用需配置既有正式签名的 Actions Secrets，细节见 [构建与分发](docs/releasing.md)。
+流水线读取最新 `main`，使用 Gradle 缓存编译两个正式签名 APK，并创建 Release、上传 APK、许可证和 SHA-256 清单。发布不运行单测、Lint 或 Debug 构建，也不重复本地构建。新的正式签名已配置到 Actions Secrets，细节见 [构建与分发](docs/releasing.md)。
 
 ## 文档
 

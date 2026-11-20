@@ -17,7 +17,8 @@ import tempfile
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
-CERT = "f50ca2d789c56948d2214114cd8761cd0c3a6c604fb719a45459ec53d92e2ac6"
+# long: 2026-11-20 经用户授权重新生成正式签名；旧签名安装需卸载后重装。
+CERT = "3f731e5d5570cc10b8e6d45e70b6fe0e6a5079a89ac8296d44653e57890d9a4a"
 REVISION = "e375cbb14fc3ba0ce86703465b441b891270d599"
 TLS_SHA = "a7e8bcbec0e6f761b4af24f25677626b35f762f68eef79c08677a363212d11f6"
 LIBRARY = "libs/bvc2/arm64-v8a/libhongguo_bvc2.so"
