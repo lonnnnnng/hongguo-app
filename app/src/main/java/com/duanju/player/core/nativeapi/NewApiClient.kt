@@ -370,8 +370,11 @@ object NewApiClient {
         awaitRequestSlot(cancellation)
         val signed = PlaybackV5.sign(HOST_PLAYER + path,
             PlaybackV5.playbackQuery(identity.deviceId, identity.installId), bytes, System.currentTimeMillis())
+        // long: 批量入口当前不接受带 Helios 的 V5 组合；沿用 Web 已验证修复，只省略此头。
+        // 主入口保持完整签名，Medusa、时间戳与精确 body 摘要仍在每次请求前重新生成。
+        val headers = if (path == PLAYBACK_FALLBACK_PATH) signed.headers - "X-Helios" else signed.headers
         return send(NativeSigner.Request(signed.url,
-            signed.headers + mapOf("Accept" to "application/json", "User-Agent" to PLAYBACK_UA), bytes), cancellation)
+            headers + mapOf("Accept" to "application/json", "User-Agent" to PLAYBACK_UA), bytes), cancellation)
     }
 
     private fun parsePlayerModel(doc: JSONObject, videoId: String, quality: String): Playback {

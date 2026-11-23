@@ -56,7 +56,11 @@ class PlaybackEndpointRecoveryTest {
     }
 
     @Test fun emptyPrimaryUsesFreshV5SignatureAndSameIdentityBodyOnFallback() {
-        install { if (it.path == primary) "" else model() }
+        NewApiClient.openConnection = { url -> object : Connection(url, model()) {
+            // long: 复现批量入口对旧签名头组合返回空正文，必须省略 Helios 才能恢复。
+            override fun getInputStream() = if (url.path == primary || getRequestProperty("X-Helios") != null)
+                ByteArrayInputStream(byteArrayOf()) else super.getInputStream()
+        }.also { requests += it } }
         val media = NewApiClient.playback("series", "episode")
         assertEquals(listOf(primary, fallback), requests.map { it.url.path })
         assertEquals(1080, media.quality)
@@ -71,8 +75,13 @@ class PlaybackEndpointRecoveryTest {
             assertEquals(identity.deviceId, query["device_id"])
             assertEquals(identity.installId, query["iid"])
             assertEquals("74332", query["version_code"])
+            assertEquals("74332", query["manifest_version_code"])
+            assertEquals("74332", query["update_version_code"])
+            assertEquals("7.4.3.32", query["version_name"])
             assertEquals("POST", request.requestMethod)
-            assertNotNull(request.getRequestProperty("X-Helios"))
+            if (request.url.path == primary) assertNotNull(request.getRequestProperty("X-Helios"))
+            else assertNull(request.getRequestProperty("X-Helios"))
+            assertNotNull(request.getRequestProperty("X-Khronos"))
             assertNotNull(request.getRequestProperty("X-Medusa"))
             assertNull(request.getRequestProperty("X-Gorgon"))
             assertEquals(digest("MD5", request.body.toByteArray()).hex().uppercase(), request.getRequestProperty("X-SS-STUB"))

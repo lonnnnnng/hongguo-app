@@ -23,6 +23,7 @@ internal object PlaybackV5 {
     fun playbackQuery(deviceId: String, installId: String, klink: String = ""): LinkedHashMap<String, String> {
         val query = linkedMapOf(
             "aid" to "8662", "app_name" to "novelread", "version_code" to "74332",
+            "manifest_version_code" to "74332",
             "version_name" to "7.4.3.32", "channel" to "vivo_8662_64", "device_platform" to "android",
             "device_type" to "PGT-AN10", "os_version" to "12", "update_version_code" to "74332",
             "iid" to installId, "cdid" to UUID.randomUUID().toString(), "device_id" to deviceId)

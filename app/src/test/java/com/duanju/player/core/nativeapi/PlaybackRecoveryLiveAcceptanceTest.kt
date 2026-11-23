@@ -25,7 +25,7 @@ class PlaybackRecoveryLiveAcceptanceTest {
                 NewApiClient.registerDevice(it)
             })
             NewApiClient.diagnosticLogger = { println(it) }
-            for (series in listOf("7708355462780947518", "7705407023201913918")) {
+            for (series in listOf("7709114780467858456", "7708355462780947518", "7705407023201913918")) {
                 val detail = NewApiClient.detail(series)
                 val episodes = detail.list.filterNot { it.disabled }
                 assertTrue(episodes.size > 2)

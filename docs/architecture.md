@@ -1,6 +1,6 @@
 # 技术架构
 
-更新：2026-11-20。当前源码基于 `0.1.58` / versionCode `44`。接口细节见 [接口与签名](api.md)，媒体链路深入说明见 [媒体链路](playback-media-pipeline.md)。
+更新：2026-11-23。当前源码基于 `0.1.58` / versionCode `44`，包含尚未发版的播放请求修复。接口细节见 [接口与签名](api.md)，媒体链路深入说明见 [媒体链路](playback-media-pipeline.md)。
 
 ## 技术栈
 
@@ -38,7 +38,7 @@
 3. **详情**：`detail(seriesId)` 校验返回剧 ID 与集号，禁播/缺集保留原始集号；`seasons()` 读取系列关系，`seasonOnlineDates()` 逐季从网页详情补上线时间。
 4. **播放**：`episodeVideoId()` 按集号取 `vid` → `playback()` 取播放模型 → 播放器加载。
    同身份先请求 V5 主入口，空正文则改用同域 V5 批量入口；均为空后才轮换设备，最后保留原有旧签名兼容链。
-   每次签名在请求间隔放行后生成；两入口共用分集校验、清晰度、密钥和备用地址解析。
+   每次签名前补齐一致的版本字段，并在请求间隔放行后生成签名；批量备用入口省略 `X-Helios`，主入口保留完整 V5 头。两入口共用分集校验、清晰度、密钥和备用地址解析。
    手机 `PlayerActivity`、电视 `TvActivity` 与缓存预取共用这一接口层，ByteVC2 原生解码链不变。
 
 ## 播放管线
@@ -65,7 +65,7 @@
 - `verifyReleaseSigning` 在缺少正式签名材料时中止 Release 构建。
 - 发布只通过 `release.yml` 的 `workflow_dispatch` 启动，普通推送与 PR 不运行 Actions。单个 job 读取最新 `main`、恢复 Gradle 缓存、编译双 ABI 正式包并创建 Release，不运行单测、Lint 或 Debug 构建。
 - 发布工具 `tools/release.py` 的 `build` 只启动一次正式构建，`package` 对每个 APK 检查一次签名、版本、ABI 与 Git 提交并生成摘要；诊断用的 `check`、`verify` 不在发布时重复运行。单测见 `tools/test_release.py`。
-- 常规检查：`./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug`。本次共 237 项单测，227 项通过、10 项联网探针默认跳过，Lint 0 错误；两个 ABI 的 Debug APK 均通过签名与原生库摘要校验。播放入口修复另行通过真实接口、下载解密和音视频解码验证，范围见 [接口与签名](api.md#播放恢复验证)；真机验收待有设备后执行。
+- 常规检查：`./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug`。2026-11-23 共 237 项单测，227 项通过、10 项联网探针默认跳过，Lint 0 错误；两个 ABI 的 Debug APK 构建成功，包内 ABI 与原生库摘要校验通过。播放入口修复另行通过真实接口、下载解密和音视频解码验证，范围见 [接口与签名](api.md#播放恢复验证)；真机验收待有设备后执行。
 
 ## 相关文档
 
