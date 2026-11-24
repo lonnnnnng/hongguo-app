@@ -222,7 +222,10 @@ class NativeApiClientTest {
                         .put("encrypt_info", JSONObject().put("encrypt", true)
                             .put("encryption_method", "cenc-aes-ctr").put("spade_a", "synthetic-spade"))))
                 JSONObject().put("code", 0).put("BaseResp", JSONObject().put("StatusCode", 0))
-                    .put("data", JSONObject().put("1004", JSONObject().put("synthetic-vid",
+                    .put("data", if (url.path == PlaybackV5.VIDEO_TAB_PATH)
+                        JSONObject().put("video_model_data", JSONObject().put("synthetic-vid",
+                            JSONObject().put("video_model", model)))
+                    else JSONObject().put("1004", JSONObject().put("synthetic-vid",
                         JSONObject().put("video_model", model)))).toString()
             }
             FakeConnection(url, payload).also { seen += it }
@@ -247,9 +250,14 @@ class NativeApiClientTest {
             val detailBody = JSONObject(String(seen[0].body.toByteArray(), Charsets.UTF_8))
             assertEquals("12345", detailBody.getString("series_id"))
             assertEquals(setOf("series_id"), detailBody.keys().asSequence().toSet())
-            val playbackBody = JSONObject(String(seen[2].body.toByteArray(), Charsets.UTF_8))
-            assertEquals("synthetic-vid", playbackBody.optJSONObject("mixed_video_id_map")!!.getJSONArray("1004").getString(0))
-            assertTrue(playbackBody.optJSONObject("biz_param")?.opt("need_all_video_definition") is Boolean)
+            val videoTab = seen.last()
+            assertEquals(PlaybackV5.VIDEO_TAB_HOST.removePrefix("https://"), videoTab.url.host)
+            assertEquals(PlaybackV5.VIDEO_TAB_PATH, videoTab.url.path)
+            assertEquals("synthetic-vid", query(videoTab.url)["video_id"])
+            assertEquals("73532", query(videoTab.url)["version_code"])
+            assertEquals(0, videoTab.body.size())
+            assertNotNull(videoTab.getRequestProperty("X-Helios"))
+            assertEquals(null, videoTab.getRequestProperty("X-SS-STUB"))
         } finally {
             NewApiClient.openConnection = previous
         }
@@ -302,6 +310,7 @@ class NativeApiClientTest {
         NewApiClient.openConnection = { url ->
             requests += url
             val payload = when (url.path) {
+                PlaybackV5.VIDEO_TAB_PATH -> ""
                 "/novel/player/multi_video_model/player/v1/" -> primary
                 "/novel/player/multi_video_model/v1/" -> JSONObject().put("code", 0).put("data", JSONObject().put("synthetic-vid",
                     JSONObject().put("video_model", JSONObject().put("status", 10)
@@ -322,13 +331,16 @@ class NativeApiClientTest {
             assertEquals("https://cdn.invalid/fallback.mp4", playback.url)
             // long: 空正文先尝试同身份 V5 批量入口；三个 lane 耗尽后仍保留旧签名兼容链。
             val lanePaths = if (primary.isEmpty()) List(12) {
-                listOf("/novel/player/multi_video_model/player/v1/", "/novel/player/multi_video_model/v1/")
-            }.flatten() else List(3) { "/novel/player/multi_video_model/player/v1/" }
+                listOf(PlaybackV5.VIDEO_TAB_PATH, "/novel/player/multi_video_model/player/v1/", "/novel/player/multi_video_model/v1/")
+            }.flatten() else List(3) {
+                listOf(PlaybackV5.VIDEO_TAB_PATH, "/novel/player/multi_video_model/player/v1/")
+            }.flatten()
             assertEquals(lanePaths +
                 listOf("/novel/player/multi_video_model/v1/", "/video/fplay/synthetic"),
                 requests.map { it.path })
-            assertEquals("api5-normal-sinfonlinea.fqnovel.com", requests[0].host)
-            assertTrue(requests.subList(0, lanePaths.size).all { it.host == "api5-normal-sinfonlinea.fqnovel.com" })
+            assertEquals("api5-normal-sinfonlineb.fqnovel.com", requests[0].host)
+            assertTrue(requests.subList(0, lanePaths.size).filter { it.path != PlaybackV5.VIDEO_TAB_PATH }
+                .all { it.host == "api5-normal-sinfonlinea.fqnovel.com" })
             assertEquals("api5-normal-sinfonlineb.fqnovel.com", requests[lanePaths.size].host)
             assertEquals("vas-lf-x.snssdk.com", requests.last().host)
         } finally {
@@ -420,7 +432,10 @@ class NativeApiClientTest {
         var count = 0
         NewApiClient.openConnection = { url ->
             count++
-            FakeConnection(url, """{"code":0,"data":{"1004":{"first":{"video_model":{"status":10,"video_list":[]}}}}}""")
+            val payload = if (url.path == PlaybackV5.VIDEO_TAB_PATH)
+                """{"code":0,"data":{"video_model_data":{"first":{"video_model":{"status":10,"video_list":[]}}}}}"""
+            else """{"code":0,"data":{"1004":{"first":{"video_model":{"status":10,"video_list":[]}}}}}"""
+            FakeConnection(url, payload)
         }
         try {
             val error = org.junit.Assert.assertThrows(NewApiClient.ApiException::class.java) {

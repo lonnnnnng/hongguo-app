@@ -165,6 +165,7 @@ MediaRange::MediaRange(std::string url, std::string caFile, std::atomic<bool>& c
     bool tls = std::string(protocol) == "https";
     bool local = std::string(protocol) == "http" && (std::string(host) == "127.0.0.1" || std::string(host) == "localhost" || std::string(host) == "::1");
     if ((!tls && !local) || !host[0] || auth[0] || (tls && caFile_.empty())) throw std::runtime_error("媒体地址或 TLS 信任配置无效");
+    tls_ = tls;
     host_ = host;
     if (cache_) cache_->checkUrl(url_);
     // long: 首次有界读取确认总长，后续 AVIO seek 仅改游标，在需要样本时才发 Range。
@@ -288,8 +289,9 @@ void MediaRange::fetchAttempt(int64_t start) {
     if (cancelled_.load()) throw std::runtime_error("媒体任务已取消");
     const int64_t requestedEnd = total_ ? std::min(start + BLOCK_SIZE, total_) : start + BLOCK_SIZE;
     Request request;
-    request.set("protocol_whitelist", "http,https,tcp,tls");
-    request.set("max_redirects", "0");
+    // long: CDN Range 源会迁移到签名地址；HTTPS 请求只允许继续走 HTTPS，且最多跳转五次。
+    request.set("protocol_whitelist", tls_ ? "https,tcp,tls" : "http,tcp");
+    request.set("max_redirects", tls_ ? "5" : "0");
     request.set("reconnect", "0");
     request.set("multiple_requests", "0");
     request.set("seekable", "1");

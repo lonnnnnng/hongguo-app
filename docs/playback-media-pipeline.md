@@ -98,7 +98,7 @@ flowchart TD
 
 ### 4.3 支持边界和取消
 
-- 生产 URL 只允许 HTTPS；HTTP 仅用于本机测试地址。禁止自动重定向。
+- 生产 URL 只允许 HTTPS；HTTP 仅用于本机测试地址。HTTPS Range 请求最多跟随 5 次 HTTPS 重定向，拒绝降级到 HTTP；本机 HTTP 测试请求不跟随重定向。
 - 要求 HTTP 206，严格核对 `Content-Range` 起止、总长、实际长度和可选 Content-Length；同一会话总长不得变化。不接受额外的 HTTP 内容压缩。
 - 连接/读取超时分别为 10/15 秒，单次 Range 还有 30 秒整体截止；不是整个播放只能运行 30 秒。
 - 加密 MP4 要求 `ftyp` 后紧接 `moov`，索引不超过 8 MiB；解析覆盖当前支持的 `stsz/stsc/stco|co64/saiz/saio` 布局、8 字节样本 IV 和受支持的子样本信息。尾部 moov、不同 IV/辅助索引布局、分片 MP4 或其它加密方案不能假定可用。

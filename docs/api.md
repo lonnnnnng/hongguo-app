@@ -1,6 +1,6 @@
 # 接口与签名（当前实现）
 
-更新：2026-11-23。当前版本 `0.1.59` / versionCode `45`。历史取证与旧配方接口已移除，如需追溯请查看 git 历史。
+更新：2026-11-24。当前版本 `0.1.60` / versionCode `46`。历史取证与旧配方接口已移除，如需追溯请查看 git 历史。
 
 应用直连上游新版接口，不经过自建服务。所有请求由 `app/src/main/java/com/duanju/player/core/nativeapi/NewApiClient.kt` 统一发出，签名与身份分别由 `GuoAppSigner.kt`、`GuoAppDevices.kt` 提供。
 
@@ -71,11 +71,12 @@ UI 侧输入防抖 250ms，只对正在编辑的关键词请求；提交搜索�
 
 ## V5 播放链路（0.1.54 起）
 
-- 端点：`POST https://api5-normal-sinfonlinea.fqnovel.com/novel/player/multi_video_model/player/v1/`
-- 主入口空正文时，在同域名改用 `/novel/player/multi_video_model/v1/`。这个入口仍须 V5 签名，与 `referencePlayback()` 的旧签名兼容入口不同。
+- 首选端点：`GET https://api5-normal-sinfonlineb.fqnovel.com/reading/bookapi/video_tab/multi_video_model/v1/`，查询使用 7.3.5.32 / `73532` 目录身份与独立分集 ID。
+- 上游 `video_tab` 空正文或未返回分集模型时，回退到 `POST https://api5-normal-sinfonlinea.fqnovel.com/novel/player/multi_video_model/player/v1/`；其空正文时再用同域 `/novel/player/multi_video_model/v1/`。两个 player 入口使用 7.4.3.32 / `74332` 查询和同一 V5 算法。
 - 播放 query 使用独立版本 `74332` / `7.4.3.32`、`channel=vivo_8662_64`、`device_type=PGT-AN10`、`os_version=12`，并带 `_rticket`；不再使用 Gorgon/Argus/Ladon。
-- `version_code`、`manifest_version_code`、`update_version_code` 均为 `74332`，与 `version_name=7.4.3.32` 一致，在签名前补齐。
-- 主入口签名：`X-Khronos` + `X-Helios` + `X-Medusa` + `X-SS-STUB`；批量备用入口省略 `X-Helios`。签名由 `PlaybackV5` 按上游 `guoapp-modules/hongguo 1.0.2` 的 V5 算法生成（hash/carrier/helios/medusa 与上游逐字节一致，见 `PlaybackV5Test`）。
+- `video_tab` 使用 `GuoAppProfile` 的完整 7.3.5.32 目录参数，GET 无 body，以 V5 生成 `X-Khronos`、`X-Helios`、`X-Medusa`，不带 body 摘要。
+- 两条 player 入口的 `version_code`、`manifest_version_code`、`update_version_code` 均为 `74332`，与 `version_name=7.4.3.32` 一致，在签名前补齐。主入口保留完整 V5 头；批量备用入口省略 `X-Helios`。
+- 签名由 `PlaybackV5` 按上游 V5 实现生成（hash/carrier/helios/medusa 与上游逐字节一致，见 `PlaybackV5Test`）。
 - body：`{"biz_param":{"detail_page_version":0,"device_level":3,"disable_digg_stat":false,"disable_video_relate_book":false,"need_all_video_definition":true,"need_mp4_align":false,"use_os_player":false,"use_server_dns":false,"video_platform":1024},"mixed_video_id_map":{"1004":["<vid>"]},"dr_scene":"player"}`。
 - 响应：`data["1004"]["<vid>"].video_model`（对象/JSON 字符串/Base64），再交给既有 `GuoAppPlayback.parse`。
 - 每个入口先等待全局请求间隔，再重新签名；同一身份下两个请求使用完全相同的分集 ID、清晰度参数和 body 字节。
@@ -89,9 +90,23 @@ Kotlin 真实请求复现：同一新注册身份、`device_level=3`、V5 签名
 这与 Web 项目本次故障相同：原入口空响应，旧签名回退不能恢复。空响应没有上游原因码，
 不能把它直接解释为设备失效。安卓实现已经在排队后签名，也没有 Web 设备池的 A → B → A 循环。
 
+### 2026-11-24 取流入口迁移
+
+11 月 24 日线上 Web 日志和安卓联网验收再次显示，两条 player 入口在所有已注册身份上均返回 HTTP 200、0 字节；
+安卓辅助设备轮换后仍相同。对照 `guoapp-modules/hongguo` v1.0.6 的取流实现，发现其已在 11 月 20 日把 `video_tab`
+设为首选入口，使用 api5 B 域与 7.3.5.32 目录查询参数。使用同一实际注册身份、同一分集和 V5 签名请求该入口，
+api5 B 返回约 23 KiB JSON，按 `data.video_model_data[vid]` 能解析到 1080p 模型；api5 A 上此路径仍为空。
+
+当前安卓代码已将 `video_tab` 作为首选并保留两条 player V5 入口兼容回退。Web 代码也采用相同顺序；
+空正文后才轮换辅助设备，清晰度、加密密钥解析和 ByteVC2 支持不变。
+
+播放模型返回媒体 URL 后，CDN 还可能把 HTTP Range 请求重定向到另一条签名 HTTPS 地址。安卓原生取流现在最多跟随 5 次 HTTPS 跳转，
+协议白名单拒绝从 HTTPS 降级到 HTTP；仅本机测试地址可使用 HTTP，且原生媒体链不跟随其重定向。
+模型接口成功与媒体 Range/CENC 成功分别验收，不能只凭 API 返回 200 判定播放恢复。
+
 ### 2026-11-23 请求兼容修复
 
-Web 同身份、同分集的对照请求表明，原主入口和批量备用入口均可能返回 HTTP 200、0 字节；
+Web 同身份、同分集的对照请求表明，原 player 主入口和批量备用入口均可能返回 HTTP 200、0 字节；
 仅补齐 `manifest_version_code=74332` 仍未恢复，批量入口同时省略 `X-Helios` 后才取得播放模型。
 安卓此前使用相同的版本字段与签名头组合，本次同步这两处调整，真实 Kotlin 取流与解密验证已通过。
 主入口继续携带完整 V5 头，批量入口保留新鲜生成的 Medusa、时间戳及精确 body 摘要；签名算法不变。

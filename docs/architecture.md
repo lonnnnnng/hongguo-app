@@ -1,6 +1,6 @@
 # 技术架构
 
-更新：2026-11-23。当前版本 `0.1.59` / versionCode `45`。接口细节见 [接口与签名](api.md)，媒体链路深入说明见 [媒体链路](playback-media-pipeline.md)。
+更新：2026-11-24。当前版本 `0.1.60` / versionCode `46`。接口细节见 [接口与签名](api.md)，媒体链路深入说明见 [媒体链路](playback-media-pipeline.md)。
 
 ## 技术栈
 
@@ -37,15 +37,15 @@
 2. **搜索**：`searchPage(keyword, cursor)` 固定 `tab_type=29`，续页沿用服务端 `search_id` 与 `passback`；关键词变化时旧请求整体丢弃。
 3. **详情**：`detail(seriesId)` 校验返回剧 ID 与集号，禁播/缺集保留原始集号；`seasons()` 读取系列关系，`seasonOnlineDates()` 逐季从网页详情补上线时间。
 4. **播放**：`episodeVideoId()` 按集号取 `vid` → `playback()` 取播放模型 → 播放器加载。
-   同身份先请求 V5 主入口，空正文则改用同域 V5 批量入口；均为空后才轮换设备，最后保留原有旧签名兼容链。
-   每次签名前补齐一致的版本字段，并在请求间隔放行后生成签名；批量备用入口省略 `X-Helios`，主入口保留完整 V5 头。两入口共用分集校验、清晰度、密钥和备用地址解析。
+   同身份先请求 api5 B 域的 V5 `video_tab`；未返回分集模型时回退 api5 A 域的两条 player V5 入口，均无可用模型后才轮换设备，最后保留旧签名兼容链。
+   `video_tab` 使用 7.3.5.32 目录身份和 GET 签名，player 入口使用 7.4.3.32 请求体签名；player 批量备用入口省略 `X-Helios`。所有签名在请求间隔放行后生成，共用分集校验、清晰度、密钥和备用地址解析。
    手机 `PlayerActivity`、电视 `TvActivity` 与缓存预取共用这一接口层，ByteVC2 原生解码链不变。
 
 ## 播放管线
 
 - `LibrempegMedia` 把 librempeg 输出的压缩样本桥接为 Media3 的 `ProgressiveMediaSource`；`PacketExtractor` 负责样本队列与时间轴，Media3 继续管理缓冲、时钟与倍速。
 - 视频轨：AVC/HEVC 走系统 `MediaCodec` 硬解；`video/x-bytevc2` 由 `HongguoRenderersFactory` 追加的 `Bvc2VideoRenderer` 软解，音频时钟与丢帧仍由 Media3 统一调度。
-- 网络与解密：`LibrempegSession` 完成 HTTPS Range、严格证书校验（信任根来自 `MediaTrustRoots` 快照）、CENC 解密与 MP4 转封装；`NativeRemoteVideo` 是纯 Kotlin 的等价实现，供对照与测试。
+- 网络与解密：`LibrempegSession` 完成 HTTPS Range、最多 5 次 HTTPS 重定向、严格证书校验（信任根来自 `MediaTrustRoots` 快照）、CENC 解密与 MP4 转封装；`NativeRemoteVideo` 是纯 Kotlin 的等价实现，供对照与测试。
 - 缓存：当前集边播边缓存（`CurrentEpisodeCache`），下集完整预取（`startPrefetch`），两者共用 `VideoCache` 的容量统计与 LRU；成品用原子重命名发布，`CacheMeta` 记录清晰度。
 - 预取时机：起播 2 秒且缓冲余量超过 5 秒后启动，失败按冷却重试。
 - 恢复策略：解码/容器错误先切备用地址（`alternatives`），再重新请求播放模型，最后展示错误页；`PlaybackWatchdog` 在播放位置 20 秒未前进时按同一顺序恢复；提前 `ENDED` 且距片尾超过 2 秒也按失败处理。

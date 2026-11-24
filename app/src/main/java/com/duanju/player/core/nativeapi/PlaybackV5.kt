@@ -6,6 +6,9 @@ import java.util.UUID
 
 /** long: 7.4.3.32 播放链路只认 V5（Helios/Medusa）签名，这里按上游模块逐函数移植。 */
 internal object PlaybackV5 {
+    const val VIDEO_TAB_PATH = "/reading/bookapi/video_tab/multi_video_model/v1/"
+    const val VIDEO_TAB_HOST = GuoAppProfile.HOST
+    const val VIDEO_TAB_USER_AGENT = "com.phoenix.read/73932 (Linux; U; Android 12; zh_CN_#Hans; PGT-AN10; Build/V417IR;tt-ok/3.12.13.20)"
     val magic: ByteArray = hex("2d4b4fca49750d433fb5ae2c226dcc56")
     private val signKey: ByteArray =
         hex("b23c2a470a20d105dc3f8c4438f8272ed46d6c89ffdcdedd5108698d26e9489d")
@@ -30,6 +33,21 @@ internal object PlaybackV5 {
         if (klink.isNotBlank()) query["klink_egdi"] = klink
         return query
     }
+
+    /** long: 上游当前优先使用 video_tab；它走 7.3.5.32 的目录域身份并以无 body 的 GET 做 V5 签名。 */
+    fun videoTabQuery(identity: GuoAppIdentity, videoId: String): LinkedHashMap<String, String> =
+        linkedMapOf<String, String>().apply {
+            putAll(GuoAppProfile.query(identity))
+            put("video_id", videoId)
+            put("video_id_type", "0")
+            put("device_level", "1")
+            put("need_all_video_definition", "1")
+            put("need_mp4_align", "0")
+            put("use_os_player", "0")
+            put("video_platform", "1024")
+            put("source", "0")
+            put("from_video_id", "")
+        }
 
     class Signed(val url: String, val headers: Map<String, String>)
 

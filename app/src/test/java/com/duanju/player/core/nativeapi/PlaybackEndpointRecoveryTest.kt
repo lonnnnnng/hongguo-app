@@ -18,6 +18,7 @@ import org.junit.Test
 class PlaybackEndpointRecoveryTest {
     private val primary = "/novel/player/multi_video_model/player/v1/"
     private val fallback = "/novel/player/multi_video_model/v1/"
+    private val videoTab = PlaybackV5.VIDEO_TAB_PATH
     private val identity = GuoAppIdentity("8001", "9001")
     private val previousConnection = NewApiClient.openConnection
     private val previousDevices = NewApiClient.registeredDevices
@@ -52,22 +53,38 @@ class PlaybackEndpointRecoveryTest {
     }
 
     private fun install(response: (URL) -> String) {
-        NewApiClient.openConnection = { url -> Connection(url, response(url)).also { requests += it } }
+        NewApiClient.openConnection = { url -> Connection(url, if (url.path == videoTab) "" else response(url)).also { requests += it } }
     }
 
     @Test fun emptyPrimaryUsesFreshV5SignatureAndSameIdentityBodyOnFallback() {
         NewApiClient.openConnection = { url -> object : Connection(url, model()) {
             // long: 复现批量入口对旧签名头组合返回空正文，必须省略 Helios 才能恢复。
-            override fun getInputStream() = if (url.path == primary || getRequestProperty("X-Helios") != null)
+            override fun getInputStream() = if (url.path == videoTab || url.path == primary || getRequestProperty("X-Helios") != null)
                 ByteArrayInputStream(byteArrayOf()) else super.getInputStream()
         }.also { requests += it } }
         val media = NewApiClient.playback("series", "episode")
-        assertEquals(listOf(primary, fallback), requests.map { it.url.path })
+        assertEquals(listOf(videoTab, primary, fallback), requests.map { it.url.path })
         assertEquals(1080, media.quality)
         assertEquals("synthetic-1080", media.spadeA)
         assertEquals(listOf("https://backup.invalid/1080.mp4"), media.alternatives)
-        assertArrayEquals(requests[0].body.toByteArray(), requests[1].body.toByteArray())
-        for (request in requests) {
+        assertArrayEquals(requests[1].body.toByteArray(), requests[2].body.toByteArray())
+        val tabRequest = requests[0]
+        val tabQuery = tabRequest.url.query.split('&').associate {
+            it.substringBefore('=') to URLDecoder.decode(it.substringAfter('='), "UTF-8")
+        }
+        assertEquals("api5-normal-sinfonlineb.fqnovel.com", tabRequest.url.host)
+        assertEquals("GET", tabRequest.requestMethod)
+        assertEquals("73532", tabQuery["version_code"])
+        assertEquals("73532", tabQuery["manifest_version_code"])
+        assertEquals("update_64", tabQuery["channel"])
+        assertEquals("episode", tabQuery["video_id"])
+        assertEquals("0", tabQuery["video_id_type"])
+        assertEquals("1", tabQuery["device_level"])
+        assertNotNull(tabRequest.getRequestProperty("X-Helios"))
+        assertNotNull(tabRequest.getRequestProperty("X-Medusa"))
+        assertNull(tabRequest.getRequestProperty("X-SS-STUB"))
+        assertEquals(0, tabRequest.body.size())
+        for (request in requests.drop(1)) {
             val query = request.url.query.split('&').associate {
                 it.substringBefore('=') to URLDecoder.decode(it.substringAfter('='), "UTF-8")
             }
@@ -90,7 +107,7 @@ class PlaybackEndpointRecoveryTest {
             assertTrue(body.getJSONObject("biz_param").getBoolean("need_all_video_definition"))
             assertEquals(3, body.getJSONObject("biz_param").getInt("device_level"))
         }
-        assertNotEquals(requests[0].getRequestProperty("X-Medusa"), requests[1].getRequestProperty("X-Medusa"))
+        assertNotEquals(requests[1].getRequestProperty("X-Medusa"), requests[2].getRequestProperty("X-Medusa"))
         assertTrue(logs.any { it.contains("target=multi_model_v5") })
         assertTrue(logs.any { it.contains("route=multi_model_v5 result=ok") })
         assertFalse(logs.any { it.contains("synthetic-") || it.contains("https://") || it.contains(identity.deviceId) })
@@ -110,20 +127,34 @@ class PlaybackEndpointRecoveryTest {
     @Test fun successfulPrimaryDoesNotCallFallback() {
         install { model() }
         assertEquals(1080, NewApiClient.playback("series", "episode").quality)
-        assertEquals(listOf(primary), requests.map { it.url.path })
+        assertEquals(listOf(videoTab, primary), requests.map { it.url.path })
+    }
+
+    @Test fun videoTabUsesUpstreamProfileAndResolvesExactEpisode() {
+        val row = JSONObject(model(nested = false)).getJSONObject("data").getJSONObject("episode")
+        val response = JSONObject().put("code", 0).put("data", JSONObject().put("video_model_data",
+            JSONObject().put("episode", row))).toString()
+        NewApiClient.openConnection = { url ->
+            if (url.path != videoTab) error("player fallback must not run")
+            Connection(url, response).also { requests += it }
+        }
+        val media = NewApiClient.playback("series", "episode", "720p")
+        assertEquals(720, media.quality)
+        assertEquals("https://media.invalid/720.mp4", media.url)
+        assertEquals(listOf(videoTab), requests.map { it.url.path })
     }
 
     @Test fun onlyAfterBothEndpointsAreEmptyDoesDeviceRotationOccur() {
         var registrations = 0
         NewApiClient.registeredDevices = GuoAppDevices({ GuoAppDevices.State(identity, null) }, {}, {
-            assertEquals(listOf(primary, fallback), requests.map { it.url.path })
+            assertEquals(listOf(videoTab, primary, fallback), requests.map { it.url.path })
             registrations++
             GuoAppIdentity("8002", "9002")
         })
         install { if (it.query.contains("device_id=8001")) "" else model() }
         assertEquals(1080, NewApiClient.playback("series", "episode").quality)
         assertEquals(1, registrations)
-        assertEquals(listOf(primary, fallback, primary), requests.map { it.url.path })
+        assertEquals(listOf(videoTab, primary, fallback, videoTab, primary), requests.map { it.url.path })
     }
 
     @Test fun cancellationAfterEmptyResponsePreventsFallbackAndRegistration() {
@@ -148,7 +179,7 @@ class PlaybackEndpointRecoveryTest {
         install { """{"code":101116}""" }
         assertEquals(NewApiClient.ApiException.Kind.BUSINESS,
             assertThrows(NewApiClient.ApiException::class.java) { NewApiClient.playback("series", "episode") }.kind)
-        assertEquals(1, requests.size)
+        assertEquals(2, requests.size)
         requests.clear()
         NewApiClient.openConnection = { url -> object : Connection(url, "") {
             override fun getResponseCode(): Int = throw IOException("sensitive-url")
@@ -163,7 +194,7 @@ class PlaybackEndpointRecoveryTest {
         install { if (it.path == primary) "" else """{"BaseResp":{"StatusCode":101116}}""" }
         assertEquals(NewApiClient.ApiException.Kind.BUSINESS,
             assertThrows(NewApiClient.ApiException::class.java) { NewApiClient.playback("series", "episode") }.kind)
-        assertEquals(listOf(primary, fallback), requests.map { it.url.path })
+        assertEquals(listOf(videoTab, primary, fallback), requests.map { it.url.path })
     }
 
     private open class Connection(url: URL, private val payload: String, private val status: Int = 200) : HttpURLConnection(url) {

@@ -38,7 +38,7 @@ private:
     const char* stage_ = "open";
     std::vector<uint8_t> block_;
     std::shared_ptr<MediaCache> cache_;
-    bool background_ = false;
+    bool background_ = false, tls_ = false;
     bool yielded_ = false;
 };
 }

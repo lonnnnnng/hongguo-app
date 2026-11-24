@@ -2,6 +2,7 @@ package com.duanju.player.core.nativeapi
 
 import java.net.ServerSocket
 import java.net.InetAddress
+import java.net.URI
 import java.io.IOException
 import org.junit.Assert.*
 import org.junit.Test
@@ -9,7 +10,7 @@ import org.junit.Test
 class NativeRemoteVideoTest {
     private val bytes = ByteArray(900_000) { (it % 251).toByte() }
 
-    private fun serve(wrongRange: Boolean = false, block: (String) -> Unit) {
+    private fun serve(wrongRange: Boolean = false, redirect: Boolean = false, block: (String) -> Unit) {
         val server = ServerSocket(0, 10, InetAddress.getByName("127.0.0.1"))
         val worker = Thread {
             while (!server.isClosed) {
@@ -17,7 +18,15 @@ class NativeRemoteVideoTest {
                     server.accept().use { socket ->
                         socket.soTimeout = 2000
                         val reader = socket.getInputStream().bufferedReader()
+                        val requestLine = reader.readLine().orEmpty()
                         val headers = generateSequence { reader.readLine()?.takeIf(String::isNotEmpty) }.toList()
+                        val target = requestLine.split(' ').getOrNull(1).orEmpty()
+                        if (redirect && target == "/redirect") {
+                            socket.getOutputStream().use { output ->
+                                output.write("HTTP/1.1 302 Found\r\nLocation: /video\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".toByteArray(Charsets.US_ASCII))
+                            }
+                            return@use
+                        }
                         val range = headers.first { it.startsWith("Range:", true) }.substringAfter("bytes=")
                         val parts = range.split('-')
                         val start = parts[0].toInt()
@@ -31,7 +40,7 @@ class NativeRemoteVideoTest {
                 } catch (_: IOException) { /* long: 校验失败时客户端提前断开，继续接受后续测试分段。 */ }
             }
         }.apply { isDaemon = true; start() }
-        try { block("http://127.0.0.1:${server.localPort}/video") }
+        try { block("http://127.0.0.1:${server.localPort}/${if (redirect) "redirect" else "video"}") }
         finally { server.close(); worker.join(2500) }
     }
 
@@ -49,6 +58,21 @@ class NativeRemoteVideoTest {
 
     @Test fun mismatchedContentRangeIsRejected() = serve(wrongRange = true) { url ->
         NativeRemoteVideo(url, null).use { video -> assertThrows(IOException::class.java) { video.prepare() } }
+    }
+
+    @Test fun followsBoundedSameOriginRedirectAndPreservesRange() = serve(redirect = true) { url ->
+        NativeRemoteVideo(url, null).use { video ->
+            video.prepare()
+            assertEquals(bytes.size.toLong(), video.total)
+            assertArrayEquals(bytes.copyOfRange(250_000, 300_000), video.read(250_000, 50_000))
+        }
+    }
+
+    @Test fun redirectPolicyRejectsDowngradeAndCredentials() {
+        val source = URI("https://media.example/video?token=private")
+        assertEquals(URI("https://cdn.example/redirected"), nativeMediaRedirect(source, "https://cdn.example/redirected"))
+        assertNull(nativeMediaRedirect(source, "http://cdn.example/redirected"))
+        assertNull(nativeMediaRedirect(source, "https://user@cdn.example/redirected"))
     }
 
     @Test fun closedSessionCannotReadOrPrepareAgain() = serve { url ->

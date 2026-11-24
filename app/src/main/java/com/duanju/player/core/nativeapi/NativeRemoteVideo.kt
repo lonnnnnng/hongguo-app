@@ -6,6 +6,8 @@ import java.io.Closeable
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URI
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 import java.util.concurrent.ScheduledThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 
@@ -14,6 +16,14 @@ internal fun nativeAllowedMediaUrl(value: String): Boolean = try {
     uri.host != null && uri.rawUserInfo == null &&
         (uri.scheme == "https" || (uri.scheme == "http" && uri.host in setOf("127.0.0.1", "localhost", "[::1]", "::1")))
 } catch (_: Exception) { false }
+
+/** long: CDN 可把 Range 请求迁到签名 HTTPS 地址，限制次数并拒绝 HTTPS 降级。 */
+internal fun nativeMediaRedirect(current: URI, location: String): URI? = try {
+    val target = current.resolve(location).normalize()
+    if (!nativeAllowedMediaUrl(target.toASCIIString()) || target.rawFragment != null ||
+        (current.scheme.equals("https", true) && !target.scheme.equals("https", true))) null
+    else target
+} catch (_: Exception) { null }
 
 /** One playback session; all blocking work runs on IO / Media3's loader thread. */
 class NativeRemoteVideo(private val url: String, private var spade: String?) : Closeable {
@@ -30,53 +40,78 @@ class NativeRemoteVideo(private val url: String, private var spade: String?) : C
     private fun range(start: Long, end: Long): Range {
         checkOpen()
         require(start >= 0 && end >= start && end - start < MAX_METADATA)
-        val connection = URI(url).toURL().openConnection() as HttpURLConnection
-        connection.connectTimeout = 10_000
-        connection.readTimeout = 15_000
-        connection.instanceFollowRedirects = false
-        connection.setRequestProperty("Range", "bytes=$start-$end")
-        connection.setRequestProperty("Accept-Encoding", "identity")
-        connection.setRequestProperty("Referer", "https://novel.snssdk.com/")
-        synchronized(connections) { checkOpen(); connections += connection }
-        // Total deadline also bounds a server which sends one byte before each read timeout.
-        val deadline = timer.schedule({ connection.disconnect() }, 30, TimeUnit.SECONDS)
+        var current = URI(url)
+        val active = AtomicReference<HttpURLConnection?>()
+        val expired = AtomicBoolean(false)
+        // Total deadline also bounds redirect chains and a server which sends one byte before each read timeout.
+        val deadline = timer.schedule({ expired.set(true); active.get()?.disconnect() }, 30, TimeUnit.SECONDS)
         try {
-            if (connection.responseCode != 206) throw IOException("视频分段 HTTP ${connection.responseCode}")
-            val match = Regex("bytes (\\d+)-(\\d+)/(\\d+)")
-                .matchEntire(connection.getHeaderField("Content-Range").orEmpty())
-                ?: throw IOException("视频分段响应异常")
-            val begin = match.groupValues[1].toLongOrNull()
-            val finish = match.groupValues[2].toLongOrNull()
-            val full = match.groupValues[3].toLongOrNull() ?: throw IOException("视频总长度异常")
-            val last = minOf(end, full - 1)
-            if (full <= 0 || start >= full || begin != start || finish != last) throw IOException("视频分段范围不匹配")
-            if (total != 0L && total != full) throw IOException("视频资源长度已变化")
-            val size = (last - start + 1).toInt()
-            val declared = connection.getHeaderField("Content-Length")
-            if (declared != null && declared.toLongOrNull() != size.toLong()) throw IOException("视频分段声明长度不匹配")
-            val encoding = connection.getHeaderField("Content-Encoding")
-            if (encoding != null && !encoding.equals("identity", true)) throw IOException("不支持的分段内容编码")
-            val bytes = ByteArray(size)
-            connection.inputStream.use { input ->
-                var offset = 0
-                while (offset < size) {
+            repeat(MAX_REDIRECTS + 1) { redirectCount ->
+                checkOpen()
+                if (expired.get()) throw IOException("视频分段读取超时")
+                val connection = current.toURL().openConnection() as HttpURLConnection
+                connection.connectTimeout = 10_000
+                connection.readTimeout = 15_000
+                connection.instanceFollowRedirects = false
+                connection.setRequestProperty("Range", "bytes=$start-$end")
+                connection.setRequestProperty("Accept-Encoding", "identity")
+                connection.setRequestProperty("Referer", "https://novel.snssdk.com/")
+                synchronized(connections) { checkOpen(); connections += connection }
+                active.set(connection)
+                try {
+                    val status = connection.responseCode
+                    if (expired.get()) throw IOException("视频分段读取超时")
+                    if (status in REDIRECT_STATUSES) {
+                        val target = connection.getHeaderField("Location")?.let { nativeMediaRedirect(current, it) }
+                        if (redirectCount == MAX_REDIRECTS || target == null) throw IOException("视频分段重定向无效")
+                        current = target
+                        return@repeat
+                    }
+                    if (status != 206) throw IOException("视频分段 HTTP $status")
+                    val match = Regex("bytes (\\d+)-(\\d+)/(\\d+)")
+                        .matchEntire(connection.getHeaderField("Content-Range").orEmpty())
+                        ?: throw IOException("视频分段响应异常")
+                    val begin = match.groupValues[1].toLongOrNull()
+                    val finish = match.groupValues[2].toLongOrNull()
+                    val full = match.groupValues[3].toLongOrNull() ?: throw IOException("视频总长度异常")
+                    val last = minOf(end, full - 1)
+                    if (full <= 0 || start >= full || begin != start || finish != last) throw IOException("视频分段范围不匹配")
+                    if (total != 0L && total != full) throw IOException("视频资源长度已变化")
+                    val size = (last - start + 1).toInt()
+                    val declared = connection.getHeaderField("Content-Length")
+                    if (declared != null && declared.toLongOrNull() != size.toLong()) throw IOException("视频分段声明长度不匹配")
+                    val encoding = connection.getHeaderField("Content-Encoding")
+                    if (encoding != null && !encoding.equals("identity", true)) throw IOException("不支持的分段内容编码")
+                    val bytes = ByteArray(size)
+                    connection.inputStream.use { input ->
+                        var offset = 0
+                        while (offset < size) {
+                            checkOpen()
+                            val n = input.read(bytes, offset, size - offset)
+                            if (n <= 0) throw IOException("视频分段截断")
+                            offset += n
+                        }
+                        if (input.read() != -1) throw IOException("视频分段长度超出声明")
+                    }
                     checkOpen()
-                    val n = input.read(bytes, offset, size - offset)
-                    if (n <= 0) throw IOException("视频分段截断")
-                    offset += n
+                    return Range(bytes, full)
+                } finally {
+                    synchronized(connections) { connections -= connection }
+                    active.compareAndSet(connection, null)
+                    connection.disconnect()
                 }
-                if (input.read() != -1) throw IOException("视频分段长度超出声明")
             }
-            checkOpen()
-            return Range(bytes, full)
+            throw IOException("视频分段重定向次数过多")
         } catch (e: Exception) {
             // Do not attach transport exceptions: their messages can contain signed CDN URLs.
             val safe = if (e is IOException && e.message?.startsWith("视频") == true) e.message else "视频分段读取失败或超时"
             throw IOException(if (closed) "播放请求已取消" else safe)
         } finally {
             deadline.cancel(false)
-            synchronized(connections) { connections -= connection }
-            connection.disconnect()
+            active.getAndSet(null)?.let { connection ->
+                synchronized(connections) { connections -= connection }
+                connection.disconnect()
+            }
         }
     }
 
@@ -131,6 +166,8 @@ class NativeRemoteVideo(private val url: String, private var spade: String?) : C
 
     companion object {
         private const val MAX_METADATA = 8 * 1024 * 1024
+        private const val MAX_REDIRECTS = 5
+        private val REDIRECT_STATUSES = setOf(301, 302, 303, 307, 308)
         private val timer = ScheduledThreadPoolExecutor(1) { task ->
             Thread(task, "media-range-deadline").apply { isDaemon = true }
         }.apply { removeOnCancelPolicy = true }

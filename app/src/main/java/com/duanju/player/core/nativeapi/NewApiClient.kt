@@ -346,10 +346,24 @@ object NewApiClient {
         var rotations = 0
         while (true) {
             try {
+                val tabModel = try {
+                    playbackVideoTabAt(identity, videoId, cancellation)
+                } catch (error: ApiException) {
+                    if (error.kind !in NO_MODEL) throw error
+                    null
+                }
+                if (tabModel != null) {
+                    try {
+                        return parsePlayerModel(tabModel, videoId, quality)
+                    } catch (error: ApiException) {
+                        if (error.kind !in NO_MODEL) throw error
+                        diagnosticLogger("route=video_tab_v5 result=fallback reason=structure target=playback_v5")
+                    }
+                }
                 val doc = try {
                     playbackModelAt(PLAYBACK_PATH, identity, bytes, cancellation)
                 } catch (error: ApiException) {
-                    // long: 批量入口仍要求 V5，沿用同一身份和精确 body；不能套用旧兼容链的 Gorgon 签名。
+                    // long: video_tab 不可用时保留同身份双 player V5 入口，不套用旧签名。
                     if (error.kind != ApiException.Kind.EMPTY) throw error
                     cancellation?.check()
                     diagnosticLogger("route=playback_v5 result=fallback reason=empty target=multi_model_v5")
@@ -363,6 +377,21 @@ object NewApiClient {
                 identity = devices.ensure(cancellation, helper, rejected = identity)
             }
         }
+    }
+
+    private fun playbackVideoTabAt(identity: GuoAppIdentity, videoId: String,
+        cancellation: TaskCancellation?): JSONObject {
+        awaitRequestSlot(cancellation)
+        val signed = PlaybackV5.sign(PlaybackV5.VIDEO_TAB_HOST + PlaybackV5.VIDEO_TAB_PATH,
+            PlaybackV5.videoTabQuery(identity, videoId), null, System.currentTimeMillis())
+        val response = send(NativeSigner.Request(signed.url,
+            signed.headers + mapOf("Accept" to "application/json", "User-Agent" to PlaybackV5.VIDEO_TAB_USER_AGENT), null), cancellation)
+        val root = response.optJSONObject("data") ?: throw ApiException("video_tab 缺少 data", ApiException.Kind.STRUCTURE)
+        val models = root.optJSONObject("video_model_data")
+            ?: throw ApiException("video_tab 缺少 video_model_data", ApiException.Kind.STRUCTURE)
+        val entry = models.optJSONObject(videoId)
+            ?: throw ApiException("video_tab 未返回该分集", ApiException.Kind.STRUCTURE)
+        return JSONObject().put("data", JSONObject().put("1004", JSONObject().put(videoId, entry)))
     }
 
     private fun playbackModelAt(path: String, identity: GuoAppIdentity, bytes: ByteArray,
@@ -546,6 +575,7 @@ object NewApiClient {
         val uri = URI(request.url)
         val route = when {
             uri.host == "vas-lf-x.snssdk.com" -> "fallback_content"
+            uri.rawPath.endsWith(PlaybackV5.VIDEO_TAB_PATH) -> "video_tab_v5"
             uri.rawPath.endsWith("/novel/player/video_model/v1/") -> "playback_model"
             uri.rawPath.endsWith(PLAYBACK_PATH) -> "playback_v5"
             uri.rawPath.endsWith(PLAYBACK_FALLBACK_PATH) ->
