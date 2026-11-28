@@ -1,6 +1,6 @@
 # 接口与签名（当前实现）
 
-更新：2026-11-24。当前版本 `0.1.60` / versionCode `46`。历史取证与旧配方接口已移除，如需追溯请查看 git 历史。
+更新：2026-11-28。当前版本 `0.1.61` / versionCode `47`。历史取证与旧配方接口已移除，如需追溯请查看 git 历史。
 
 应用直连上游新版接口，不经过自建服务。所有请求由 `app/src/main/java/com/duanju/player/core/nativeapi/NewApiClient.kt` 统一发出，签名与身份分别由 `GuoAppSigner.kt`、`GuoAppDevices.kt` 提供。
 
@@ -103,6 +103,20 @@ api5 B 返回约 23 KiB JSON，按 `data.video_model_data[vid]` 能解析到 108
 播放模型返回媒体 URL 后，CDN 还可能把 HTTP Range 请求重定向到另一条签名 HTTPS 地址。安卓原生取流现在最多跟随 5 次 HTTPS 跳转，
 协议白名单拒绝从 HTTPS 降级到 HTTP；仅本机测试地址可使用 HTTP，且原生媒体链不跟随其重定向。
 模型接口成功与媒体 Range/CENC 成功分别验收，不能只凭 API 返回 200 判定播放恢复。
+
+### 2026-11-28 Medusa 签名兼容修复
+
+v0.1.60 实际联网请求显示：详情正常，`video_tab` 和两条 player V5 入口均为 HTTP 200 空正文，
+多个新注册设备重复相同结果，最终设备注册被 HTTP 444 拒绝。Web 使用同一设备、同一分集对照，
+仅切换请求版本 `73532` / `74332` / `74532` 或移除 Helios 均不能恢复。
+
+当前独立模块仓库无法公开访问，因此读取 [guoapp app-v2.0.4-116 官方发布包](https://github.com/Xanerix/guoapp/releases/tag/app-v2.0.4-116)
+内置红果 JS（SHA-256 `bbb1d37012c51bad6a2785752969ae0640072ca0ce84b65d9abd0175b5bdae6e`）核对实现：
+进程标识增加 `A` 前缀，顶层字段 16 携带同一标识，字段 21 为 `312`。只同步这三处，Web 原设备即返回约 23 KiB 的 1080p 模型。
+安卓同步同样的签名内容，请求版本、媒体解析、清晰度和原生解码链保持原有逻辑。
+
+`app/src/test/resources/v5/signing-v5-upstream.json` 来自上述上游 JS 独立运行，固定时间、合成身份与从 0 递增的随机字节流，
+先签 POST，再在同一进程签 GET；Go 与 Kotlin 均逐字节核对 URL 和所有签名头，避免只用自身实现验证自身。
 
 ### 2026-11-23 请求兼容修复
 

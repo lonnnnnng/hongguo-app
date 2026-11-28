@@ -1,6 +1,6 @@
 # 技术架构
 
-更新：2026-11-24。当前版本 `0.1.60` / versionCode `46`。接口细节见 [接口与签名](api.md)，媒体链路深入说明见 [媒体链路](playback-media-pipeline.md)。
+更新：2026-11-28。当前版本 `0.1.61` / versionCode `47`。接口细节见 [接口与签名](api.md)，媒体链路深入说明见 [媒体链路](playback-media-pipeline.md)。
 
 ## 技术栈
 
@@ -39,6 +39,7 @@
 4. **播放**：`episodeVideoId()` 按集号取 `vid` → `playback()` 取播放模型 → 播放器加载。
    同身份先请求 api5 B 域的 V5 `video_tab`；未返回分集模型时回退 api5 A 域的两条 player V5 入口，均无可用模型后才轮换设备，最后保留旧签名兼容链。
    `video_tab` 使用 7.3.5.32 目录身份和 GET 签名，player 入口使用 7.4.3.32 请求体签名；player 批量备用入口省略 `X-Helios`。所有签名在请求间隔放行后生成，共用分集校验、清晰度、密钥和备用地址解析。
+   Medusa 使用带 `A` 前缀的进程标识，同步写入顶层字段 16 和设备环境；完整 POST/GET 签名与上游发布模块的固定向量比较。
    手机 `PlayerActivity`、电视 `TvActivity` 与缓存预取共用这一接口层，ByteVC2 原生解码链不变。
 
 ## 播放管线

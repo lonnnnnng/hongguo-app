@@ -53,20 +53,27 @@ class PlaybackV5Test {
         assertEquals("82E9FB28C6B069812973D69832368531", signed.headers["X-SS-STUB"])
     }
 
+    /** long: 使用上游 JS 独立生成的向量核对完整签名，并覆盖同进程 POST → GET。 */
     @Test
     fun heliosMedusaMatchUpstream() {
+        val text = javaClass.classLoader!!.getResourceAsStream("v5/signing-v5-upstream.json")!!
+            .bufferedReader().use { it.readText() }
+        val rows = org.json.JSONObject(text).getJSONArray("cases")
+        assertEquals(2, rows.length())
         PlaybackV5.resetForTest()
         var seq = 0
         PlaybackV5.randomSource = { n -> ByteArray(n) { (seq++ and 255).toByte() } }
         try {
-            val values = linkedMapOf(
-                "aid" to "8662", "device_id" to "123", "iid" to "456", "cdid" to "synthetic",
-                "version_name" to "7.4.3.32", "channel" to "vivo_8662_64", "os_version" to "12",
-                "device_type" to "PGT-AN10")
-            val body = "{\"fixture\":true}".toByteArray()
-            val signed = PlaybackV5.sign("https://example.invalid/model", values, body, 1800000000L * 1000)
-            assertEquals("AAECAxjnWC5DAsxQ2/mnLKzNFrul71BYsp3J36XftUuWs5HI", signed.headers["X-Helios"])
-            assertEquals("BdJJay2ZBqFJp0QoP2fnRyK/hT0aGwABlMo+FyAlAXkBGAAn+Vb/jHu8Ny6MD7ujH6v/yrvMv4L3jUi2I35RrElnT1kRjreYGZVaVKfG+vZQl4DIFKaSX/K5QbU/S2QgIDMNhHHNKMCYxnx0S9Pa3ffTGFl/7GBn2+53QwzBVhPnBHOg59WGVZP2+QjUxSU/ntURHRLE/EcMzYgCHzQCnzQSnxjNo3U7iX1l1nszM8BaJGyQ2uXXI+y67JJZN7AMKWgXtII/08i+LCv07p06m2eR/BfnkNqjK1fxuXzuYAp9nnCmrdjOzap2zp4v7nJXpc7cgzD1CiDD0ZKwOuSdQKPaDDBfw2okXYqtKjX/n89zIFvDA0yvIze5XDjjJLCMHYg9DP2IfL1hfSAohyGOpTR6fMODAMTjK8tTHI8y3O5kYxGTFglK36ls+rqrfarp/Rj3CT1J4tPsoFnojaCKl0bN78t/jgTVy6bh4zPfYafTWmb8boVzvLCepR694pA55Nk36QBUZBLzR2aJMAtcxr/+2cV3e6SPViZy357YAFppLoUEe8aIuP54NxEHGg1GteUBAtn1U5rgmpLIZtZYOOFRQ3pMXBtwH/7//x/+//8cHQ==", signed.headers["X-Medusa"])
+            for (i in 0 until rows.length()) {
+                val row = rows.getJSONObject(i)
+                val input = row.getJSONObject("values")
+                val values = input.keys().asSequence().associateWith { input.getString(it) }
+                val body = if (row.isNull("body")) null else row.getString("body").toByteArray()
+                val signed = PlaybackV5.sign(row.getString("base"), values, body, row.getLong("nowMs"))
+                assertEquals(row.getString("url"), signed.url)
+                val headers = row.getJSONObject("headers")
+                assertEquals(headers.keys().asSequence().associateWith { headers.getString(it) }, signed.headers)
+            }
         } finally {
             PlaybackV5.randomSource = { n -> ByteArray(n).also { java.security.SecureRandom().nextBytes(it) } }
             PlaybackV5.resetForTest()

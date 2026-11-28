@@ -330,8 +330,9 @@ internal object PlaybackV5 {
 
     private fun medusa(queryHash: ByteArray, f13: ByteArray, ts: Int,
         who: Map<String, String>, nowMs: Long): String {
+        // long: 当前上游要求 A 前缀进程标识，同时写入顶层字段 16 和设备环境字段 5。
         val proc = process ?: V5Process(
-            java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(randomSource(18)), nowMs)
+            "A" + java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(randomSource(18)), nowMs)
                 .also { process = it }
         val flags = ByteArray(8)
         val deviceInfo = proto(listOf(
@@ -346,7 +347,7 @@ internal object PlaybackV5 {
             4 to "8662", 5 to who.getValue("device_id"), 6 to LICENSE, 7 to who.getValue("version_name"),
             8 to "v04.10.03-ml-android", 9 to 0x040a0300, 10 to flags, 12 to ts, 13 to f13,
             14 to queryHash.copyOfRange(0, 6),
-            15 to proto(listOf(1 to 1, 2 to 1, 3 to 1, 5 to 1)), 17 to ts, 20 to "none", 21 to 377,
+            15 to proto(listOf(1 to 1, 2 to 1, 3 to 1, 5 to 1)), 16 to proc.nonce, 17 to ts, 20 to "none", 21 to 312,
             23 to env,
             24 to """{"cmr":16777216,"cmr2":16777216,"un_h":11,"vpn":0,"kd":0,"dyn":"","do":1,"tk":true}"""))
         val nonce = u32le(randomSource(4), 0).toInt()
