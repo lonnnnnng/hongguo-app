@@ -26,7 +26,7 @@ GitHub 页面上的触发类型是 `workflow_dispatch`：协作者收到发版�
 
 ## 一次性签名配置
 
-在私有仓库 `lonnnnnng/hongguo-app` 的 Actions Secrets 中设置：
+在仓库 `lonnnnnng/hongguo-app` 的 Actions Secrets 中设置：
 
 | Secret | 内容 |
 | --- | --- |
@@ -62,6 +62,6 @@ Debug 输出为 `app/build/outputs/apk/debug/app-<abi>-debug.apk`，正式包为
 
 ## 分发约定
 
-App 包名保持 `com.duanju.player`，APK 从私有仓库 Release 手动下载，不含 GitHub Token、在线版本检测或接口配方。`arm64-v8a` 面向手机，`armeabi-v7a` 面向 32 位投影仪/电视盒子。新签名包无法覆盖 v0.1.57 及以前的安装，需先卸载旧包，卸载会清除本机数据；此后使用本次签名的版本之间可以覆盖升级。
+App 包名保持 `com.duanju.player`。设置页和电视设置通过公开 GitHub latest Release API 检查版本，并按设备 ABI 打开 Release APK 下载地址；不携带 GitHub Token 或接口配方。`arm64-v8a` 面向手机，`armeabi-v7a` 面向 32 位投影仪/电视盒子。新签名包无法覆盖 v0.1.57 及以前的安装，需先卸载旧包，卸载会清除本机数据；此后使用本次签名的版本之间可以覆盖升级。
 
-两个 ABI 直接使用仓库中的原生库，只有修改原生源码才重新构建。源码可按 Release tag 从私有仓库取得；v0.1.56 及以前的历史源码归档仍保留，不删除历史资产。原生库重建、设备适配及旧发布细节见 [SOURCE_BUILD.md](../SOURCE_BUILD.md)、[television.md](television.md) 与 [历史发布记录](releases-history.md)。
+两个 ABI 直接使用仓库中的原生库，只有修改原生源码才重新构建。源码可按 Release tag 从公开仓库取得；v0.1.56 及以前的历史源码归档仍保留，不删除历史资产。原生库重建、设备适配及旧发布细节见 [SOURCE_BUILD.md](../SOURCE_BUILD.md)、[television.md](television.md) 与 [历史发布记录](releases-history.md)。

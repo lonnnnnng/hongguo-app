@@ -9,7 +9,13 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
 import java.io.IOException
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
 
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [28])
 class VideoCacheTest {
 
     @get:Rule
@@ -43,71 +49,25 @@ class VideoCacheTest {
     }
 
     @Test
-    fun foregroundCacheIsProtectedFromConcurrentPrefetchEviction() {
-        val playing = file("1_1.mp4", 400, 1000)
-        val prefetched = file("1_2.mp4", 400, 2000)
-        VideoCache.protect(playing).use {
-            assertEquals(0L, VideoCache.trim(temp.root, 100, setOf(prefetched.name)))
-            assertTrue(playing.exists())
+    fun cacheFilesAreNotAutomaticallyEvictedAsUsageGrows() {
+        val first = file("1_1.mp4", 400, 1000)
+        val second = file("1_2.mp4", 400, 2000)
+        val third = file("1_3.mp4", 400, 3000)
+        assertEquals(1200L, VideoCache.sizeBytes(temp.root))
+        assertTrue(first.exists() && second.exists() && third.exists())
+    }
+
+    @Test
+    fun onlyExplicitCacheClearRemovesUnprotectedFiles() {
+        val dir = VideoCache.dir(RuntimeEnvironment.getApplication())
+        val active = File(dir, "1_1.mp4").apply { writeBytes(ByteArray(400)) }
+        val saved = File(dir, "1_2.mp4").apply { writeBytes(ByteArray(400)) }
+        VideoCache.protect(active).use {
+            assertEquals(400L, VideoCache.clear(RuntimeEnvironment.getApplication()))
+            assertTrue(active.exists())
+            assertFalse(saved.exists())
         }
-        assertEquals(400L, VideoCache.trim(temp.root, 400, setOf(prefetched.name)))
-        assertFalse(playing.exists())
-    }
-
-    @Test
-    fun keepsEverythingUnderLimit() {
-        val a = file("1_1.mp4", 100, 1000)
-        val b = file("1_2.mp4", 100, 2000)
-        assertEquals(0L, VideoCache.trim(temp.root, 1000))
-        assertTrue(a.exists() && b.exists())
-        assertEquals(200L, VideoCache.sizeBytes(temp.root))
-    }
-
-    @Test
-    fun evictsOldestFirst() {
-        val a = file("1_1.mp4", 400, 1000)
-        val b = file("1_2.mp4", 400, 2000)
-        val c = file("1_3.mp4", 400, 3000)
-        val freed = VideoCache.trim(temp.root, 900)
-        assertEquals(400L, freed)
-        assertTrue(!a.exists())
-        assertTrue(b.exists() && c.exists())
-    }
-
-    @Test
-    fun neverDeletesKeptFiles() {
-        val a = file("1_1.mp4", 400, 1000)
-        val b = file("1_2.mp4", 400, 2000)
-        val c = file("1_3.mp4", 400, 3000)
-        val freed = VideoCache.trim(temp.root, 900, setOf("1_1.mp4"))
-        assertEquals(400L, freed)
-        assertTrue(a.exists())
-        assertTrue(!b.exists())
-        assertTrue(c.exists())
-    }
-
-    @Test
-    fun countsPartialFilesButKeepsNonVideoFilesOutsideTheBudget() {
-        val a = file("1_1.mp4", 400, 1000)
-        val tmp = file("1_2.mp4.tmp", 400, 500)
-        val other = file("system-ca.pem", 400, 500)
-        assertEquals(0L, VideoCache.trim(temp.root, 1000))
-        assertTrue(a.exists() && tmp.exists() && other.exists())
-        assertEquals(800L, VideoCache.sizeBytes(temp.root))
-        VideoCache.protect(tmp).use {
-            assertEquals(400L, VideoCache.trim(temp.root, 400))
-            assertTrue(tmp.exists() && other.exists())
-            assertFalse(a.exists())
-        }
-        assertEquals(400L, VideoCache.trim(temp.root, 1))
-        assertFalse(tmp.exists())
-    }
-
-    @Test
-    fun zeroLimitMeansNoEviction() {
-        val a = file("1_1.mp4", 400, 1000)
-        assertEquals(0L, VideoCache.trim(temp.root, 0))
-        assertTrue(a.exists())
+        active.delete()
     }
 
     @Test

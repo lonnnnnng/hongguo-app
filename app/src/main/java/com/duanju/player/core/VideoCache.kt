@@ -7,10 +7,10 @@ import java.io.IOException
 import java.util.Locale
 
 /**
- * long: 播放缓存目录的大小统计与 LRU 清理同时覆盖完整 MP4 和原始分段/转封装临时文件。
+ * long: 播放缓存目录的大小统计覆盖完整 MP4 和原始分段/转封装临时文件；缓存由用户主动清理。
  *
  * 文件按 `${seriesId}_$episode.mp4` 命名，最后修改时间充当"最近访问时间"：
- * 播放命中缓存时调用 [touch] 刷新，清理时从最旧的开始删。
+ * 播放命中缓存时调用 [touch] 刷新访问时间，便于用户查看缓存使用状态。
  */
 object VideoCache {
     private val protectedFiles = HashMap<String, Int>()
@@ -40,7 +40,7 @@ object VideoCache {
 
     @Synchronized
     fun temporary(dir: File, prefix: String): Pair<File, Closeable> {
-        // long: 临时文件已纳入 LRU，创建和保护必须与清理共用锁，不能暴露尚未登记保护的空档。
+        // long: 创建和保护必须共用锁，用户主动清理时不能暴露尚未登记保护的空档。
         val file = File.createTempFile(prefix, ".tmp", dir)
         return file to protect(file)
     }
@@ -69,36 +69,14 @@ object VideoCache {
         }
     }
 
-    /** long: 原始分段与转封装临时文件也占磁盘，必须和完整 MP4 共用容量及 LRU。 */
+    /** long: 原始分段与转封装临时文件也占磁盘，统计时与完整 MP4 一并展示。 */
     fun sizeBytes(context: Context): Long = sizeBytes(dir(context))
 
     fun sizeBytes(dir: File): Long = cachedFiles(dir).sumOf { it.length() }
 
-    /** 播放命中缓存时刷新访问时间，保证 LRU 不会先删正在看的剧。 */
+    /** 播放命中缓存时刷新访问时间，显示缓存最近使用状态。 */
     fun touch(file: File) {
         if (file.exists()) runCatching { file.setLastModified(System.currentTimeMillis()) }
-    }
-
-    /**
-     * 超出上限时按访问时间从旧到新删除，返回释放的字节数。
-     * [keepNames] 中的文件永不删除（正在播放的集、刚预取完成的集）。
-     */
-    @Synchronized
-    fun trim(dir: File, limitBytes: Long, keepNames: Set<String> = emptySet()): Long {
-        if (limitBytes <= 0L) return 0L
-        val all = cachedFiles(dir)
-        var total = all.sumOf { it.length() }
-        if (total <= limitBytes) return 0L
-        var freed = 0L
-        for (file in all.filter { it.name !in keepNames && it.absolutePath !in protectedFiles }.sortedBy { it.lastModified() }) {
-            if (total <= limitBytes) break
-            val length = file.length()
-            if (file.delete()) {
-                total -= length
-                freed += length
-            }
-        }
-        return freed
     }
 
     /** 清空视频缓存（含半成品 .tmp），返回释放的字节数。CA 证书等辅助文件保留。 */
@@ -133,5 +111,4 @@ object VideoCache {
         else -> String.format(Locale.US, "%.0f KB", bytes.toDouble() / 1024)
     }
 
-    fun mbToBytes(mb: Int): Long = mb.toLong() * MB
 }

@@ -108,7 +108,7 @@ flowchart TD
 
 ### 4.4 预取成品约束
 
-[CacheDownload.kt](../app/src/main/java/com/duanju/player/core/CacheDownload.kt) 的生产 Range 入口是 `write()`：独立 `.tmp`、默认 10 分钟整体截止、父子取消信号、写完再次检查取消、锁内原子发布、已有完整成品优先。取消或异常不得把残片发布为正式 `.mp4`。`VideoCache` 保护正在播放/写入的文件并执行 LRU，`CacheMeta` 记录清晰度。
+[CacheDownload.kt](../app/src/main/java/com/duanju/player/core/CacheDownload.kt) 的生产 Range 入口是 `write()`：独立 `.tmp`、默认 10 分钟整体截止、父子取消信号、写完再次检查取消、锁内原子发布、已有完整成品优先。取消或异常不得把残片发布为正式 `.mp4`。`VideoCache` 保护正在播放/写入的文件，缓存不会因容量阈值自动淘汰；用户可在设置中清理，`CacheMeta` 记录清晰度。
 
 同文件仍有旧异步任务适配方法 `run()` 和相关单测；它的存在不代表当前生产预取仍执行 FFmpeg。
 
@@ -176,7 +176,7 @@ v0.1.40 已删除 `ffmpeg-kit-next:9.0.2` 依赖、本地 Maven 仓库 AAR/POM �
 “只使用 librempeg”还需明确两处接口差异：
 
 1. libavformat 的 CENC 解密通常输出已解密压缩包，当前 Kotlin 方案输出保留原文件偏移的明文 MP4 字节。前者不能直接塞进现有 DataSource 当成同一接口；需要新的 Media3 SampleStream/Extractor 桥，或转封装为媒体文件/流。
-2. 新版 API 请求、profile、签名、`spade_a` 密钥派生、下一集任务、缓存 LRU、取消和 UI 不会由通用多媒体库自动完成。缓存若改用 libavformat 输出包，需要 muxer 写成完整文件并保留成品发布规则；无需因此改成重新编码视频。
+2. 新版 API 请求、profile、签名、`spade_a` 密钥派生、下一集任务、缓存取消和 UI 不会由通用多媒体库自动完成。缓存若改用 libavformat 输出包，需要 muxer 写成完整文件并保留成品发布规则；无需因此改成重新编码视频。
 
 因此可以研究统一原生媒体底层，但不会只剩一个库、没有 App 业务适配。将 HTTPS 也放进 native 还可能引入 TLS 依赖；保留 Android 网络栈并通过自定义 AVIO 喂数据是另一种候选，仍需 JNI 适配和验证。
 
@@ -191,7 +191,7 @@ v0.1.40 已用项目 MP4 Extractor 的 `Format` 替换 FFprobe 宽高读取，�
 | 首次播放等待 | 当前 Range 路径不等整集完成即可交给播放器；旧 App 先落盘再播放。 | 不表示 FFmpeg 本身不能做流式处理，也不证明 Kotlin AES 更快。 |
 | CPU 与内存 | 当前代码每段分配/复制 ByteArray，按区间计算 CTR，并创建 Cipher；native 方案也有索引、缓冲和 JNI 成本。 | `Native` 类名或 C/C++ 语言不代表必然更快、更省内存。 |
 | 网络 | 小范围读取利于 seek 和取消；当前顺序预取有多次 Range 请求，全部完成仍需下载整集。 | Range 不保证总下载时间优于一次连续传输。 |
-| 磁盘 | 当前集在线不必落整集；下一集仍完整写入、fsync 并受 LRU 管理。 | “在线解密”不等于预取不能落盘，也不等于任何缓存都不占磁盘。 |
+| 磁盘 | 当前集在线不必落整集；下一集仍完整写入并 fsync，缓存不自动淘汰。 | “在线解密”不等于预取不能落盘，也不等于缓存不占磁盘；用户可主动清理。 |
 | 解码 | HEVC 保持设备硬解；BVC2 使用 CPU 软解并做 YUV 上传。 | 1×整集通过不保证 4×、高分辨率或长时间热降频后仍流畅。 |
 | 包体与维护 | 删除只服务宽高探测的旧 AAR 可减少依赖；扩编 librempeg 会增加组件及 native 调试面。 | 依赖数量减少不必然减少总体维护成本。 |
 

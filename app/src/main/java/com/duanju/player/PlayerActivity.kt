@@ -176,7 +176,7 @@ class PlayerActivity : AppCompatActivity() {
     private var prefetchCancellation: TaskCancellation? = null
     private var prefetchFuture: Future<*>? = null
     private var prefetchRetryRunnable: Runnable? = null
-    /** 当前播放器正在读取的缓存文件，LRU 清理时需跳过。 */
+    /** 当前播放器正在读取的缓存文件，用户主动清理时需跳过。 */
     @Volatile private var playingFile: File? = null
 
     // 状态行展示用的播放信息（集数进度之后的附加文案）。
@@ -1197,7 +1197,6 @@ class PlayerActivity : AppCompatActivity() {
             val size = if (cacheHit) DirectClient.probeSize(outFile) else null
             val sizeBytes = if (cacheHit) outFile.length() else 0L
             if (cacheHit) {
-                VideoCache.trim(dir, VideoCache.mbToBytes(AppSettings.cacheLimitMb(this)), setOf(outFile.name))
                 VideoCache.touch(outFile)
             }
             cancellation.check()
@@ -1393,8 +1392,6 @@ class PlayerActivity : AppCompatActivity() {
             com.duanju.player.core.CacheMeta.put(context, outFile, quality)
         }
         cancellation.check()
-        val keep = buildSet { add(outFile.name); playingFile?.let { add(it.name) } }
-        VideoCache.trim(dir, VideoCache.mbToBytes(AppSettings.cacheLimitMb(context)), keep)
         postPrefetch(cancellation) {
             prefetchQuality = quality
             prefetchReadyEpisode = next
@@ -1819,10 +1816,6 @@ class PlayerActivity : AppCompatActivity() {
             startGatedPrefetch()
             if (currentCache != null) {
                 renderStatus()
-                // long: 原始稀疏文件及转封装临时文件也参与容量统计，保护仍在使用的文件并淘汰旧缓存。
-                val dir = VideoCache.dir(this@PlayerActivity)
-                val limit = VideoCache.mbToBytes(AppSettings.cacheLimitMb(this@PlayerActivity))
-                executor.submit { VideoCache.trim(dir, limit) }
             }
             if (::player.isInitialized && player.isPlaying) {
                 renderStatus()

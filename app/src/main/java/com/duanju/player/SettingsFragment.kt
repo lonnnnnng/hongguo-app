@@ -12,11 +12,12 @@ import com.duanju.player.core.VideoCache
 
 class SettingsFragment : Fragment() {
 
+    internal var updateChecker: (android.app.Activity) -> Unit = AppUpdateUi::check
+
     private val speeds = listOf(1.0f, 1.25f, 1.5f, 1.75f, 2.0f, 3.0f, 4.0f)
     private val speedLabels = listOf("1.0 倍", "1.25 倍", "1.5 倍", "1.75 倍", "2.0 倍", "3.0 倍", "4.0 倍")
     private val themeLabels = listOf("跟随系统", "深色模式", "浅色模式")
     private var cacheSize: TextView? = null
-    private var cacheLimit: TextView? = null
     private var themeValue: TextView? = null
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View =
@@ -52,18 +53,16 @@ class SettingsFragment : Fragment() {
                 .show()
         }
 
-        // long: 版本行只供核对安装版本，私有 Release 由用户手动下载安装。
+        // long: 点击当前版本后查询公开 GitHub Release，并按设备 ABI 提供对应 APK。
         val version = view.findViewById<TextView>(R.id.version)
-        version.text = "v${BuildConfig.VERSION_NAME}"
+        version.text = "v${BuildConfig.VERSION_NAME} · 检查更新"
+        view.findViewById<View>(R.id.row_version).setOnClickListener { updateChecker(requireActivity()) }
 
         themeValue = view.findViewById(R.id.theme_value)
         renderTheme()
         view.findViewById<View>(R.id.row_theme).setOnClickListener { pickTheme() }
 
         cacheSize = view.findViewById(R.id.cache_size)
-        cacheLimit = view.findViewById(R.id.cache_limit_value)
-        renderCacheLimit()
-        view.findViewById<View>(R.id.row_cache_limit).setOnClickListener { pickCacheLimit() }
         view.findViewById<View>(R.id.row_cache).setOnClickListener { showCacheDialog() }
         refreshCacheSize()
     }
@@ -84,86 +83,6 @@ class SettingsFragment : Fragment() {
             val size = VideoCache.sizeBytes(context)
             activity?.runOnUiThread {
                 if (isAdded && view === owner) target.text = VideoCache.format(size)
-            }
-        }.start()
-    }
-
-    private fun renderCacheLimit() {
-        val mb = AppSettings.cacheLimitMb(requireContext())
-        cacheLimit?.text = VideoCache.format(VideoCache.mbToBytes(mb))
-    }
-
-    /** 缓存上限：常用档位 + 自定义（单位 GB）。 */
-    private fun pickCacheLimit() {
-        val presets = listOf(512, 1024, 2048, 4096, 8192, 16384)
-        val labels = presets.map { VideoCache.format(VideoCache.mbToBytes(it)) } + "自定义…"
-        val current = AppSettings.cacheLimitMb(requireContext())
-        val checked = presets.indexOf(current).takeIf { it >= 0 } ?: presets.size
-        AlertDialog.Builder(requireContext())
-            .setTitle("缓存上限")
-            .setSingleChoiceItems(labels.toTypedArray(), checked) { dialog, which ->
-                dialog.dismiss()
-                if (which < presets.size) applyCacheLimit(presets[which]) else inputCacheLimit()
-            }
-            .setNegativeButton("取消", null)
-            .show()
-    }
-
-    private fun inputCacheLimit() {
-        val context = context ?: return
-        val current = AppSettings.cacheLimitMb(context)
-        val input = com.google.android.material.textfield.TextInputEditText(context).apply {
-            setText((current / 1024.0).toString())
-            inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
-            setSelectAllOnFocus(true)
-            val density = resources.displayMetrics.density
-            minHeight = (56 * density).toInt()
-            setPadding((12 * density).toInt(), (14 * density).toInt(), (12 * density).toInt(), (14 * density).toInt())
-            background = null
-        }
-        val field = com.google.android.material.textfield.TextInputLayout(context).apply {
-            val density = resources.displayMetrics.density
-            setPadding((24 * density).toInt(), (8 * density).toInt(), (24 * density).toInt(), 0)
-            // long: 弹框标题已包含单位，不再用浮动标签叠压数字；边框和错误文字由同一容器管理。
-            isHintEnabled = false
-            boxBackgroundMode = com.google.android.material.textfield.TextInputLayout.BOX_BACKGROUND_OUTLINE
-            isErrorEnabled = true
-            addView(input)
-        }
-        val dialog = AlertDialog.Builder(context)
-            .setTitle("自定义上限（GB）")
-            .setView(field)
-            .setPositiveButton("确定", null)
-            .setNegativeButton("取消", null)
-            .create()
-        dialog.setOnShowListener {
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                // long: 非法输入保留原值和弹框，避免默认确定按钮自动关闭，让用户重新从菜单开始。
-                val mb = AppSettings.parseCacheLimitGb(input.text.toString())
-                if (mb == null) {
-                    // long: 错误留在输入框下方，原生 EditText 错误气泡会遮住弹框的取消/确定按钮。
-                    field.error = "请输入不小于 0.125 GB 的有效数值"
-                } else {
-                    applyCacheLimit(mb)
-                    dialog.dismiss()
-                }
-            }
-        }
-        dialog.show()
-    }
-
-    /** 写入上限后立即按新阈值清理一次，并刷新占用显示。 */
-    private fun applyCacheLimit(mb: Int) {
-        val context = context ?: return
-        AppSettings.setCacheLimitMb(context, mb)
-        renderCacheLimit()
-        Thread {
-            val freed = VideoCache.trim(VideoCache.dir(context), VideoCache.mbToBytes(mb))
-            activity?.runOnUiThread {
-                if (isAdded) {
-                    if (freed > 0L) toast("已清理 ${VideoCache.format(freed)}")
-                    refreshCacheSize()
-                }
             }
         }.start()
     }
@@ -225,7 +144,6 @@ class SettingsFragment : Fragment() {
 
     override fun onDestroyView() {
         cacheSize = null
-        cacheLimit = null
         themeValue = null
         super.onDestroyView()
     }

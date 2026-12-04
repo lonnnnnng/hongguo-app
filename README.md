@@ -1,15 +1,15 @@
 # hongguo-app
 
-红果短剧 Android 客户端「短剧」，包名 `com.duanju.player`，源码仓库 `lonnnnnng/hongguo-app` 保持私有。应用直接调用红果新版接口，不依赖自建服务。
+红果短剧 Android 客户端「短剧」，包名 `com.duanju.player`，源码与 Release 位于公开仓库 [`lonnnnnng/hongguo-app`](https://github.com/lonnnnnng/hongguo-app)。应用直接调用红果新版接口，不依赖自建服务。
 
-当前版本 `0.1.61` / versionCode `47`。发布两个架构独立的正式包：`arm64-v8a` 供手机使用，`armeabi-v7a` 供 32 位投影仪/电视盒子使用；两者包名、签名与功能一致，只是原生库不同。沿用 v0.1.58 的正式签名，可直接覆盖升级；已有 v0.1.57 及以前的安装需先卸载后安装新包，卸载会清除本机应用数据。
+当前版本 `0.1.62` / versionCode `48`。发布两个架构独立的正式包：`arm64-v8a` 供手机使用，`armeabi-v7a` 供 32 位投影仪/电视盒子使用；两者包名、签名与功能一致，只是原生库不同。沿用 v0.1.58 的正式签名，可直接覆盖升级；已有 v0.1.57 及以前的安装需先卸载后安装新包，卸载会清除本机应用数据。
 
 ## 下载与安装
 
 | 设备 | 安装包 |
 | --- | --- |
-| 手机、平板（绝大多数 Android 设备） | `hongguo-app-v0.1.61-arm64-v8a.apk` |
-| 32 位投影仪、电视盒子（如 Formovie Olaf） | `hongguo-app-v0.1.61-armeabi-v7a.apk` |
+| 手机、平板（绝大多数 Android 设备） | `hongguo-app-v0.1.62-arm64-v8a.apk` |
+| 32 位投影仪、电视盒子（如 Formovie Olaf） | `hongguo-app-v0.1.62-armeabi-v7a.apk` |
 
 不确定架构时先装 `arm64-v8a`；系统提示「应用未安装」或解析失败再换 `armeabi-v7a`。覆盖升级需使用同一正式签名。
 
@@ -20,7 +20,7 @@
 - **详情与系列**：展示全部季度、每季集数与上线时间；本季播完且开启自动连播时接续下一季第 1 集。
 - **播放**：HEVC 硬解与 ByteVC2 软解共存；当前集边播边缓存、拖动补齐缺口、下集预取、失败自动重试一次并保留进度。
 - **电视/投影仪**：独立电视首页（四列完整竖版封面、筛选回显、单独刷新入口）与横屏播放控制器，支持遥控器方向键、确认键、菜单键操作。
-- **设置**：自动连播、预加载下一集、默认倍速、缓存上限、缓存清理、主题模式。
+- **设置**：自动连播、预加载下一集、默认倍速、缓存查看与清理、主题模式、在线检查更新。
 
 手机与电视共用接口、播放器、缓存、历史与设置代码，入口按设备 UI 模式自动选择：手机走 `MainActivity`，电视走 `TvActivity`（另注册 `LEANBACK_LAUNCHER`）。不提供手动切换按钮。
 
@@ -28,7 +28,7 @@
 
 - 接口、签名与本机设备身份：`app/src/main/java/com/duanju/player/core/nativeapi/`。身份首次联网注册并保存在本机，APK 不打包共享 profile。
 - 媒体链路：librempeg（固定提交 `e375cbb`）+ mbedTLS `3.6.7`，通过 JNI 完成 Range 读取、CENC 解密、MP4 转封装与缓存；原生库按 ABI 存放在 `libs/bvc2/<abi>/`。
-- 应用已移除在线版本检测与接口配方，接口路径和签名随 APK 维护；APK 从私有 Release 手动下载。
+- 设置页版本行和电视设置可检查公开 GitHub Release；按设备 ABI 下载对应 APK，接口路径和签名随 APK 维护。
 
 ## 构建
 
@@ -75,7 +75,7 @@ gh workflow run release.yml --repo lonnnnnng/hongguo-app --ref main
 | [搜索分页](docs/search-pagination.md) | 分页、重试与去重边界 |
 | [guoapp 迁移](docs/guoapp-migration.md) | 签名移植与开发验收记录 |
 | [构建与分发](docs/releasing.md) | 签名、CI、发布流程 |
-| [最新发布记录](docs/release-v0.1.61.md) | v0.1.61 播放签名兼容修复 |
+| [最新发布记录](docs/release-v0.1.62.md) | v0.1.62 在线更新与缓存设置调整 |
 | [历史发布记录](docs/releases-history.md) | v0.1.38–v0.1.52 变更脉络 |
 | [源码重建](SOURCE_BUILD.md) | 从源码包重建原生库与 APK |
 | [第三方许可](THIRD_PARTY_NOTICES.md) | GPL/Apache/mbedTLS 声明 |

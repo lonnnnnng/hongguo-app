@@ -2,7 +2,7 @@
 
 ## 项目
 
-- Android 独立项目，包名 `com.duanju.player`，仓库 `lonnnnnng/hongguo-app` 必须保持私有。
+- Android 独立项目，包名 `com.duanju.player`，仓库 `lonnnnnng/hongguo-app` 为公开仓库。
 - Gradle 工程在根目录，源码 `app/src/main`，测试 `app/src/test`，原生构建脚本 `tools/native/`，发布脚本 `tools/release.py`。
 - 同时维护手机与电视两个入口（`MainActivity`、`TvActivity`）；发布按 ABI 分两个包（`arm64-v8a` 给手机、`armeabi-v7a` 给 32 位投影仪），改动播放或构建配置时不得单边破坏。
 
@@ -17,14 +17,14 @@
 
 - Git 提交说明使用中文；业务关键逻辑用中文注释解释原因，注释作者为 `long`。
 - 保留用户已有改动，不执行破坏性 Git 操作或未经授权的清理；提交前检查 `git status` 与 `git diff`。
-- `keystore.properties`、`keystore/`、私钥和账号凭据不得提交，即使仓库为私有。
+- `keystore.properties`、`keystore/`、私钥和账号凭据不得提交；正式签名只放在 GitHub Actions Secrets 和被忽略的本机文件中。
 
 ## 发布与分发
 
 - 只有用户明确要求“发版 / 发布”时才调用 `.github/workflows/release.yml`，普通提交、推送、标签和 PR 均不触发 Actions。
 - 收到发版要求后，准备版本并推送到 `main`，自动调用一次 `gh workflow run release.yml --repo lonnnnnng/hongguo-app --ref main`。工作流读取最新 `main`，编译两个正式 APK、整理交付物并创建 Release；不先本地构建，不另起检查工作流，不手动提前创建标签或 Release。
 - 等待该次发布完成并核对 Release 交付物即可；不追加全量验收，不因补文档重复触发。已有 Release 不覆盖，失败后先读日志，不盲目重复 dispatch。
-- App 不包含在线版本检测与接口配方，APK 从私有仓库 Release 手动下载，不在 App 中嵌入 GitHub Token。流程见 `docs/releasing.md`。
+- App 从公开 GitHub latest Release API 检查版本并提供匹配 ABI 的 APK 链接；不得嵌入 GitHub Token。流程见 `docs/releasing.md`。
 - 改包名、换签名或发布新版本需明确授权。
 
 ## 接口基线

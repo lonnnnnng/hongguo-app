@@ -363,15 +363,10 @@ class TvActivity : AppCompatActivity() {
             val values = listOf(1f, 1.25f, 1.5f, 2f)
             choose("播放倍速", values.map { "$it×" }) { AppSettings.setSpeed(this, values[it]); showSettings() }
         })
-        option(button("缓存上限：${com.duanju.player.core.VideoCache.format(com.duanju.player.core.VideoCache.mbToBytes(AppSettings.cacheLimitMb(this)))}") {
-            val limits = listOf(256, 512, 1024, 2048, 4096)
-            choose("缓存上限", limits.map { com.duanju.player.core.VideoCache.format(com.duanju.player.core.VideoCache.mbToBytes(it)) }) { i ->
-                AppSettings.setCacheLimitMb(this, limits[i]); showSettings()
-            }
-        })
         option(button("清理播放缓存") {
             request({ com.duanju.player.core.VideoCache.clear(applicationContext) }, { bytes -> showStatus("已清理 ${com.duanju.player.core.VideoCache.format(bytes)}") }, { showSettings() })
         })
+        option(button("检查更新（v${BuildConfig.VERSION_NAME}）") { AppUpdateUi.check(this) })
         option(text("v${BuildConfig.VERSION_NAME} · 方向键移动，确认键选择，返回键返回", 18))
         options.getChildAt(0)?.requestFocus()
     }

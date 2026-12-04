@@ -45,8 +45,9 @@ public final class LibrempegSession implements Closeable {
     /** long: 一个播放源跨 seek 共享分段，原生会话保有引用，关闭拥有者不会提前删除在途读取的文件。 */
     public static final class RangeCache implements Closeable {
         private final AtomicLong handle;
-        public RangeCache(String path, String url, long limit) throws IOException {
-            handle = new AtomicLong(nativeCacheCreate(path, url, limit));
+        public RangeCache(String path, String url) throws IOException {
+            // long: 单集缓存不再受用户配置的容量上限约束；保留 long 类型最大值作原生接口边界。
+            handle = new AtomicLong(nativeCacheCreate(path, url, Long.MAX_VALUE));
         }
         private long id() throws IOException {
             long id = handle.get();

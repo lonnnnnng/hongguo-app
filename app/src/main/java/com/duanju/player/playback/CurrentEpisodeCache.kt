@@ -2,7 +2,6 @@ package com.duanju.player.playback
 
 import android.content.Context
 import android.util.Log
-import com.duanju.player.AppSettings
 import com.duanju.player.core.CacheDownload
 import com.duanju.player.core.CacheMeta
 import com.duanju.player.core.TaskCancellation
@@ -61,7 +60,6 @@ class CurrentEpisodeCache private constructor(
                 }
                 cancellation.check()
                 CacheMeta.put(context, target, quality)
-                VideoCache.trim(target.parentFile!!, VideoCache.mbToBytes(AppSettings.cacheLimitMb(context)), setOf(target.name))
                 state = "complete"
                 Log.i("PlaybackCache", "event=complete file=${target.name} bytes=${target.length()}")
                 complete(target)
@@ -98,9 +96,7 @@ class CurrentEpisodeCache private constructor(
                 val (file, guard) = VideoCache.temporary(target.parentFile!!, target.name + ".range.")
                 raw = file
                 protection = guard
-                // long: 单个原始资源最多占预算一半，为明文成品保留转换空间；超限仅停缓存，不停播放。
-                val limit = VideoCache.mbToBytes(AppSettings.cacheLimitMb(context)) / 2
-                val range = LibrempegSession.RangeCache(raw.absolutePath, url, limit)
+                val range = LibrempegSession.RangeCache(raw.absolutePath, url)
                 CurrentEpisodeCache(context.applicationContext, target, url, spade, caFile, quality, range, protection, complete)
             } catch (error: Exception) {
                 raw?.delete()

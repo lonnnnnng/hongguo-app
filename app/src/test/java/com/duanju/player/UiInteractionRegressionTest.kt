@@ -29,50 +29,21 @@ import java.util.concurrent.TimeUnit
 @Config(sdk = [28])
 @LooperMode(LooperMode.Mode.PAUSED)
 class UiInteractionRegressionTest {
-    @Test fun cacheLimitRejectsNonFiniteOverflowAndTooSmallValues() {
-        for (value in listOf("", "0", "-1", "0.124", "NaN", "Infinity", "1e300", "abc")) {
-            assertNull(value, AppSettings.parseCacheLimitGb(value))
-        }
-        assertEquals(128, AppSettings.parseCacheLimitGb("0.125"))
-        assertEquals(2048, AppSettings.parseCacheLimitGb(" 2 "))
-        assertEquals(1536, AppSettings.parseCacheLimitGb("1.5"))
-    }
-
-    @Test fun invalidCacheInputStaysOpenAndKeepsExistingLimit() {
+    @Test fun versionRowStartsUpdateCheckAndShowsInstalledVersion() {
         val controller = mainHost()
         try {
             val activity = controller.get()
             activity.findViewById<View>(R.id.nav_item_settings).performClick()
             activity.supportFragmentManager.executePendingTransactions()
             val fragment = activity.supportFragmentManager.findFragmentByTag("settings") as SettingsFragment
-            val original = AppSettings.cacheLimitMb(activity)
-            SettingsFragment::class.java.getDeclaredMethod("inputCacheLimit").apply { isAccessible = true }.invoke(fragment)
-            shadowOf(Looper.getMainLooper()).idle()
-            val dialog = ShadowDialog.getLatestDialog() as AlertDialog
-            val input = findInput(dialog.window!!.decorView)!!
-            input.setText("0.1")
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
-            assertTrue(dialog.isShowing)
-            val field = generateSequence(input as View) { it.parent as? View }
-                .filterIsInstance<com.google.android.material.textfield.TextInputLayout>().first()
-            assertNotNull(field.error)
-            assertEquals("0.1", input.text.toString())
-            assertEquals(original, AppSettings.cacheLimitMb(activity))
-            dialog.getButton(AlertDialog.BUTTON_NEGATIVE).performClick()
-        } finally { controller.pause().stop().destroy() }
-    }
-
-    @Test fun versionRowOnlyShowsInstalledVersion() {
-        val controller = mainHost()
-        try {
-            val activity = controller.get()
-            activity.findViewById<View>(R.id.nav_item_settings).performClick()
-            activity.supportFragmentManager.executePendingTransactions()
+            var checks = 0
+            fragment.updateChecker = { checks++ }
             val row = activity.findViewById<View>(R.id.row_version)
-            assertFalse(row.isClickable)
-            assertFalse(row.performClick())
+            assertTrue(row.isClickable)
+            assertTrue(row.performClick())
+            assertEquals(1, checks)
             shadowOf(Looper.getMainLooper()).idle()
-            assertEquals("v${BuildConfig.VERSION_NAME}", activity.findViewById<android.widget.TextView>(R.id.version).text.toString())
+            assertEquals("v${BuildConfig.VERSION_NAME} · 检查更新", activity.findViewById<android.widget.TextView>(R.id.version).text.toString())
             assertNull(ShadowDialog.getLatestDialog())
         } finally { controller.pause().stop().destroy() }
     }
