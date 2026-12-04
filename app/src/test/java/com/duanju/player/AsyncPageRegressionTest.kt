@@ -13,6 +13,7 @@ import com.duanju.player.core.nativeapi.SearchEntry
 import com.duanju.player.core.nativeapi.SearchPage
 import com.duanju.player.core.DirectClient
 import com.duanju.player.core.SeriesAggregator
+import com.duanju.player.core.VideoCache
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -24,12 +25,66 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.LooperMode
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.ExecutorService
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.TimeUnit
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28])
 @LooperMode(LooperMode.Mode.PAUSED)
 class AsyncPageRegressionTest {
+    @Test fun detailCachesAllUncachedPlayableEpisodesWithEightWorkers() {
+        val seriesId = "cache-batch-fixture"
+        val intent = Intent(RuntimeEnvironment.getApplication(), DetailActivity::class.java)
+            .putExtra("dramaId", seriesId).putExtra("title", "缓存测试")
+        val controller = Robolectric.buildActivity(DetailActivity::class.java, intent)
+        val activity = controller.get()
+        val episodes = (1..10).map { DirectClient.SeriesEpisode(it, "vid-$it", 60, false) }
+        activity.loadDetail = { DirectClient.SeriesDetail(seriesId, "缓存测试", null, 10, 0, 1, "", emptyList(), "", episodes) }
+        activity.loadSeasons = { emptyList() }
+        activity.loadSeasonDates = { _, _, _ -> }
+        val alreadyCached = java.io.File(VideoCache.dir(activity), "${seriesId}_1.mp4").apply { writeText("complete") }
+        val active = AtomicInteger(0)
+        val peak = AtomicInteger(0)
+        val calls = AtomicInteger(0)
+        val firstWorkers = CountDownLatch(8)
+        val finishWorkers = CountDownLatch(1)
+        val allDone = CountDownLatch(9)
+        activity.cacheEpisode = { _, _, _, cancellation ->
+            cancellation.check()
+            calls.incrementAndGet()
+            val concurrent = active.incrementAndGet()
+            peak.updateAndGet { maxOf(it, concurrent) }
+            firstWorkers.countDown()
+            try { check(finishWorkers.await(3, TimeUnit.SECONDS)) }
+            finally { active.decrementAndGet(); allDone.countDown() }
+        }
+        try {
+            controller.setup()
+            finishQueuedWork(activity)
+            val button = activity.findViewById<android.widget.Button>(R.id.detail_cache_all)
+            assertTrue(button.isEnabled)
+            button.performClick()
+            assertTrue("all eight workers should start", firstWorkers.await(2, TimeUnit.SECONDS))
+            assertFalse(button.isEnabled)
+            button.performClick()
+            assertEquals("the first eight workers should be active before the ninth task starts", 8, calls.get())
+            finishWorkers.countDown()
+            assertTrue(allDone.await(2, TimeUnit.SECONDS))
+            val cacheExecutor = DetailActivity::class.java.getDeclaredField("cacheExecutor")
+                .apply { isAccessible = true }.get(activity) as ExecutorService
+            cacheExecutor.submit {}.get(2, TimeUnit.SECONDS)
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(8, peak.get())
+            assertEquals(9, calls.get())
+            assertTrue(button.isEnabled)
+            assertEquals("已缓存 10 集", button.text.toString())
+        } finally {
+            finishWorkers.countDown()
+            controller.pause().stop().destroy()
+            alreadyCached.delete()
+        }
+    }
+
     @Test fun recreationRestoresSubmittedQueryAndResultsInsteadOfHistory() {
         val original = Robolectric.buildActivity(SearchActivity::class.java).setup()
         val saved = android.os.Bundle()

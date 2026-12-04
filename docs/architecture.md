@@ -47,7 +47,7 @@
 - `LibrempegMedia` 把 librempeg 输出的压缩样本桥接为 Media3 的 `ProgressiveMediaSource`；`PacketExtractor` 负责样本队列与时间轴，Media3 继续管理缓冲、时钟与倍速。
 - 视频轨：AVC/HEVC 走系统 `MediaCodec` 硬解；`video/x-bytevc2` 由 `HongguoRenderersFactory` 追加的 `Bvc2VideoRenderer` 软解，音频时钟与丢帧仍由 Media3 统一调度。
 - 网络与解密：`LibrempegSession` 完成 HTTPS Range、最多 5 次 HTTPS 重定向、严格证书校验（信任根来自 `MediaTrustRoots` 快照）、CENC 解密与 MP4 转封装；`NativeRemoteVideo` 是纯 Kotlin 的等价实现，供对照与测试。
-- 缓存：当前集边播边缓存（`CurrentEpisodeCache`），下集完整预取（`startPrefetch`），`VideoCache` 提供占用统计和用户主动清理，不再按容量自动淘汰；成品用原子重命名发布，`CacheMeta` 记录清晰度。
+- 缓存：当前集边播边缓存（`CurrentEpisodeCache`），下集完整预取（`startPrefetch`），详情页以 8 个工作线程缓存整季；所有入口共用 `VideoCache` 的分集 MP4 和原子发布，播放直接命中已完成文件，`CacheMeta` 记录清晰度。缓存提供占用统计和用户主动清理，不按容量自动淘汰。
 - 更新：设置页和电视设置访问公开 GitHub latest Release API，比较版本并按设备 ABI 打开对应 APK 下载；不携带 GitHub 凭据。
 - 预取时机：起播 2 秒且缓冲余量超过 5 秒后启动，失败按冷却重试。
 - 恢复策略：解码/容器错误先切备用地址（`alternatives`），再重新请求播放模型，最后展示错误页；`PlaybackWatchdog` 在播放位置 20 秒未前进时按同一顺序恢复；提前 `ENDED` 且距片尾超过 2 秒也按失败处理。

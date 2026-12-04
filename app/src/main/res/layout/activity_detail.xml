@@ -92,32 +92,64 @@
                             android:layout_marginTop="5dp"
                             app:flexWrap="wrap" />
 
-                        <!-- long: 主操作用轻底色和短圆角，48dp点击区内缩到34dp，保持紧凑但仍易点按。 -->
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/detail_play"
-                            android:layout_width="wrap_content"
+                        <LinearLayout
+                            android:layout_width="match_parent"
                             android:layout_height="48dp"
-                            android:minHeight="48dp"
                             android:layout_marginTop="8dp"
-                            android:fontFamily="sans-serif-medium"
-                            android:insetTop="7dp"
-                            android:insetBottom="7dp"
-                            android:minWidth="48dp"
-                            android:paddingHorizontal="14dp"
-                            android:paddingVertical="0dp"
-                            android:includeFontPadding="false"
-                            android:maxLines="1"
-                            android:ellipsize="end"
-                            android:letterSpacing="0"
-                            android:stateListAnimator="@null"
-                            android:text="播放第 1 集"
-                            android:textColor="@color/choice_selected_foreground"
-                            android:textSize="13sp"
-                            app:backgroundTint="@color/choice_selected_background"
-                            app:cornerRadius="10dp"
-                            app:rippleColor="@color/choice_selected_outline"
-                            app:strokeColor="@color/choice_selected_outline"
-                            app:strokeWidth="0dp" />
+                            android:orientation="horizontal">
+
+                            <!-- long: 两个操作均匀占位，窄屏上保留播放入口与整季缓存入口。 -->
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/detail_play"
+                                android:layout_width="0dp"
+                                android:layout_height="48dp"
+                                android:layout_weight="1"
+                                android:minHeight="48dp"
+                                android:insetTop="7dp"
+                                android:insetBottom="7dp"
+                                android:minWidth="0dp"
+                                android:paddingHorizontal="6dp"
+                                android:paddingVertical="0dp"
+                                android:includeFontPadding="false"
+                                android:maxLines="1"
+                                android:ellipsize="end"
+                                android:letterSpacing="0"
+                                android:stateListAnimator="@null"
+                                android:text="播放第 1 集"
+                                android:textColor="@color/choice_selected_foreground"
+                                android:textSize="12sp"
+                                app:backgroundTint="@color/choice_selected_background"
+                                app:cornerRadius="10dp"
+                                app:rippleColor="@color/choice_selected_outline"
+                                app:strokeColor="@color/choice_selected_outline"
+                                app:strokeWidth="0dp" />
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/detail_cache_all"
+                                android:layout_width="0dp"
+                                android:layout_height="48dp"
+                                android:layout_marginStart="6dp"
+                                android:layout_weight="1"
+                                android:minHeight="48dp"
+                                android:insetTop="7dp"
+                                android:insetBottom="7dp"
+                                android:minWidth="0dp"
+                                android:paddingHorizontal="6dp"
+                                android:paddingVertical="0dp"
+                                android:includeFontPadding="false"
+                                android:maxLines="1"
+                                android:ellipsize="end"
+                                android:letterSpacing="0"
+                                android:stateListAnimator="@null"
+                                android:text="缓存全集"
+                                android:textColor="@color/choice_selected_foreground"
+                                android:textSize="12sp"
+                                app:backgroundTint="@color/app_surface_variant"
+                                app:cornerRadius="10dp"
+                                app:rippleColor="@color/choice_selected_outline"
+                                app:strokeColor="@color/choice_selected_outline"
+                                app:strokeWidth="0dp" />
+                        </LinearLayout>
                     </LinearLayout>
                 </LinearLayout>
 
