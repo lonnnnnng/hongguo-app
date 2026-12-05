@@ -104,49 +104,17 @@
                             <!-- long: 播放与缓存各占一行，文案可换行并撑高，避免窄屏或大字号截断。 -->
                             <com.google.android.material.button.MaterialButton
                                 android:id="@+id/detail_play"
+                                style="@style/Widget.Duanju.CompactButton"
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
-                                android:minHeight="48dp"
-                                android:insetTop="7dp"
-                                android:insetBottom="7dp"
-                                android:minWidth="0dp"
-                                android:paddingHorizontal="6dp"
-                                android:paddingVertical="8dp"
-                                android:includeFontPadding="false"
-                                android:singleLine="false"
-                                android:letterSpacing="0"
-                                android:stateListAnimator="@null"
-                                android:text="播放第 1 集"
-                                android:textColor="@color/choice_selected_foreground"
-                                android:textSize="12sp"
-                                app:backgroundTint="@color/choice_selected_background"
-                                app:cornerRadius="10dp"
-                                app:rippleColor="@color/choice_selected_outline"
-                                app:strokeColor="@color/choice_selected_outline"
-                                app:strokeWidth="0dp" />
+                                android:text="播放第 1 集" />
 
                             <com.google.android.material.button.MaterialButton
                                 android:id="@+id/detail_cache_all"
+                                style="@style/Widget.Duanju.CompactButton.Secondary"
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
-                                android:minHeight="48dp"
-                                android:insetTop="7dp"
-                                android:insetBottom="7dp"
-                                android:minWidth="0dp"
-                                android:paddingHorizontal="6dp"
-                                android:paddingVertical="8dp"
-                                android:includeFontPadding="false"
-                                android:singleLine="false"
-                                android:letterSpacing="0"
-                                android:stateListAnimator="@null"
-                                android:text="缓存全集"
-                                android:textColor="@color/choice_selected_foreground"
-                                android:textSize="12sp"
-                                app:backgroundTint="@color/app_surface_variant"
-                                app:cornerRadius="10dp"
-                                app:rippleColor="@color/choice_selected_outline"
-                                app:strokeColor="@color/choice_selected_outline"
-                                app:strokeWidth="0dp" />
+                                android:text="缓存全集" />
                         </LinearLayout>
                     </LinearLayout>
                 </LinearLayout>

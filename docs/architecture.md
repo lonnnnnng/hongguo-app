@@ -1,6 +1,6 @@
 # 技术架构
 
-更新：2026-11-28。当前版本 `0.1.61` / versionCode `47`。接口细节见 [接口与签名](api.md)，媒体链路深入说明见 [媒体链路](playback-media-pipeline.md)。
+更新：2026-12-05。当前版本 `0.1.67` / versionCode `53`。接口细节见 [接口与签名](api.md)，媒体链路深入说明见 [媒体链路](playback-media-pipeline.md)。
 
 ## 技术栈
 
@@ -29,7 +29,7 @@
 - `TvActivity`：电视/投影仪入口，另注册 `LEANBACK_LAUNCHER`。包含榜单、搜索、历史、设置、详情、系列，四列 `GridLayoutManager` 与焦点恢复。
 - `RankingFragment` / `LibraryFragment`：榜单首页与分类流。
 - `SearchActivity`、`DetailActivity`、`PlayerActivity`、`SettingsFragment`：搜索、详情、播放、设置。
-- `CacheFragment` / `CacheActivity`：本地缓存中心；手机导航、设置、详情及通知共用，电视从设置进入，完成分集可直接交给播放器离线读取。
+- `CacheFragment` / `CacheActivity`：本地缓存中心；手机导航、设置、详情及通知共用，电视从设置进入，按整部剧展示卡片，完成后直接读取本地缓存播放；详情入口定位对应卡片。
 - 历史入口：手机 `HistoryFragment` 与电视历史卡片先进入详情，用户确认继续后才进入播放器；手机通过 `fromHistory` 识别入口并展示已保存集数。
 - `AppDialog`：设置单选、缓存清理、版本更新、榜单提示与历史删除共用圆角卡片、深浅色资源、可滚动正文、焦点与按钮。
 - 不提供手机/电视手动切换；`TvMode` 同时检查 `UiModeManager` 与 `Configuration.uiMode`。
@@ -63,7 +63,8 @@
 - `ResumableTransfer` 使用系统 TLS 的 HTTP Range，按 512 KiB 顺序刷盘并原子保存检查点。续传验证视频/清晰度/密钥指纹、长度、首段摘要及强 ETag（无强 ETag 时要求原 URL 相同）；资源变化只重下该集的原始数据。已完成 MP4 不重复下载。
 - 原始媒体完整后经现有 `LibrempegSession` 在本地解密和转封装，再原子发布分集 MP4；暂停整理可保留原始下载。下载阶段显示字节比例和速度，准备/整理阶段用阶段提示。空间不足暂停队列，不自动淘汰文件，也不设置容量上限。
 - 删除先保存删除状态并取消下载，等工作线程退出后再移除成品、检查点与分段；扫描和删除互斥。正在播放/自动缓存的文件受 `VideoCache` 保护，暂缓删除。失去写入者的旧临时文件会在扫描时清理。
-- 页面每秒异步读取本地快照，以 DiffUtil 更新卡片；支持分类、整剧与分集管理、批量选择、带数量/大小的删除确认。进入缓存中心会恢复系统中断的活跃队列，不自动恢复用户暂停的任务。
+- 页面每秒异步读取本地快照，以 DiffUtil 更新卡片；仅保留按整部剧的动态主操作（暂停/继续/重试/播放）与删除确认，展示已缓存集数、进度及占用；移除分集管理、筛选、批量工具和缓存页并发入口，最大下载线程数统一在手机/电视设置中调整。进入缓存中心会恢复系统中断的活跃队列，不自动恢复用户暂停的任务。
+- 缓存页通过 XML 布局沿用设置页的标题、卡片和主题配色，剧名与辅助信息对齐历史/榜单字号；进度条复用历史页资源，操作按钮与详情页共用 `Widget.Duanju.CompactButton`，保持至少 48dp 点击区域及电视焦点提示。
 
 ## 线程与生命周期
 
@@ -84,7 +85,7 @@
 - `verifyReleaseSigning` 在缺少正式签名材料时中止 Release 构建。
 - 发布只通过 `release.yml` 的 `workflow_dispatch` 启动，普通推送与 PR 不运行 Actions。单个 job 读取最新 `main`、恢复 Gradle 缓存、编译双 ABI 正式包并创建 Release，不运行单测、Lint 或 Debug 构建。
 - 发布工具 `tools/release.py` 的 `build` 只启动一次正式构建，`package` 对每个 APK 检查一次签名、版本、ABI 与 Git 提交并生成摘要；诊断用的 `check`、`verify` 不在发布时重复运行。单测见 `tools/test_release.py`。
-- 常规检查：`./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug`。当前缓存管理与画中画共 277 项测试，267 通过、10 项联网探针默认跳过，Lint 0 错误，双 ABI Debug 构建成功。验证范围及真机限制见 [路线图质量基线](roadmap.md#质量基线)；播放入口既有验证见 [接口与签名](api.md#播放恢复验证)。
+- 常规检查：`./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug`。v0.1.66 缓存管理与画中画共 277 项测试，267 通过、10 项联网探针默认跳过，Lint 0 错误，双 ABI Debug 构建成功。验证范围及真机限制见 [路线图质量基线](roadmap.md#质量基线)；播放入口既有验证见 [接口与签名](api.md#播放恢复验证)。
 
 ## 相关文档
 

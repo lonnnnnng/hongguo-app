@@ -61,7 +61,11 @@ class AppDialogRegressionTest {
             theme.findViewById<LinearLayout>(R.id.app_dialog_choices).getChildAt(0).performClick()
             assertFalse(theme.isShowing)
             activity.findViewById<View>(R.id.row_download_threads).performClick()
-            screenshot(ShadowDialog.getLatestDialog(), "download-threads-light")
+            val threads = ShadowDialog.getLatestDialog()
+            screenshot(threads, "download-threads-light")
+            threads.findViewById<LinearLayout>(R.id.app_dialog_choices).getChildAt(2).performClick()
+            assertEquals(4, AppSettings.downloadThreads(activity))
+            assertEquals("4 线程", activity.findViewById<TextView>(R.id.download_threads_value).text.toString())
         } finally { ShadowDialog.getLatestDialog()?.dismiss(); host.pause().stop().destroy() }
     }
 
