@@ -363,9 +363,11 @@ class TvActivity : AppCompatActivity() {
             val values = listOf(1f, 1.25f, 1.5f, 2f)
             choose("播放倍速", values.map { "$it×" }) { AppSettings.setSpeed(this, values[it]); showSettings() }
         })
-        option(button("清理播放缓存") {
-            request({ com.duanju.player.core.VideoCache.clear(applicationContext) }, { bytes -> showStatus("已清理 ${com.duanju.player.core.VideoCache.format(bytes)}") }, { showSettings() })
+        if(com.duanju.player.playback.PlaybackPip.supported(this)) option(button("后台小窗播放：${if(AppSettings.backgroundPip(this)) "开" else "关"}") {
+            AppSettings.setBackgroundPip(this,!AppSettings.backgroundPip(this));showSettings()
         })
+        option(button("缓存管理") { CacheActivity.open(this) })
+        option(button("最大下载线程数：${AppSettings.downloadThreads(this)}") { DownloadSettingsUi.show(this) { showSettings() } })
         option(button("后台缓存设置") { CacheBackgroundAccess.show(this) })
         option(button("检查更新（v${BuildConfig.VERSION_NAME}）") { AppUpdateUi.check(this) })
         option(text("v${BuildConfig.VERSION_NAME} · 方向键移动，确认键选择，返回键返回", 18))

@@ -95,7 +95,24 @@ object VideoCache {
     }
 
     private fun cachedFiles(dir: File): List<File> =
-        dir.listFiles()?.filter { it.isFile && (it.name.endsWith(".mp4") || it.name.endsWith(".tmp")) } ?: emptyList()
+        dir.walkTopDown().filter { it.isFile && (it.name.endsWith(".mp4") || it.name.endsWith(".tmp") || it.name.endsWith(".part") || it.name.startsWith("checkpoint.json")) }.toList()
+
+    @Synchronized fun isProtected(file: File): Boolean = protectedFiles.keys.any {
+        it == file.absolutePath || it.startsWith(file.absolutePath + File.separator) || file.absolutePath.startsWith(it + File.separator)
+    }
+
+    @Synchronized fun deleteManaged(file: File): Boolean {
+        if (isProtected(file)) return false
+        return !file.exists() || if (file.isDirectory) file.deleteRecursively() else file.delete()
+    }
+
+    private val downloads = java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.locks.ReentrantLock>()
+    fun acquireDownload(file: File, cancellation: TaskCancellation? = null): Closeable {
+        val lock = downloads.getOrPut(file.absolutePath) { java.util.concurrent.locks.ReentrantLock() }
+        while (!lock.tryLock(100, java.util.concurrent.TimeUnit.MILLISECONDS)) cancellation?.check()
+        try { cancellation?.check() } catch (error: Exception) { lock.unlock(); throw error }
+        return Closeable { lock.unlock() }
+    }
 
     /** 单个文件大小展示（保留一位小数，例如 `8.1 MB`）。 */
     fun formatSize(bytes: Long): String = when {

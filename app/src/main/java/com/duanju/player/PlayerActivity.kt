@@ -152,6 +152,9 @@ class PlayerActivity : AppCompatActivity() {
     private data class MediaRetry(val plan: NewApiClient.Playback, val url: String)
     private var playingIdentity: VideoCache.Identity? = null
     private var relatedCancellation = TaskCancellation()
+    private var pictureInPicture: com.duanju.player.playback.PlaybackPip? = null
+    private var pipUi = false
+    private var resumed = false
     private var foreground = false
     private var resumeWhenForeground = true
     /** 进度落库节流计数。 */
@@ -286,6 +289,7 @@ class PlayerActivity : AppCompatActivity() {
         player.setPlaybackSpeed(currentSpeed)
         player.addListener(object : Player.Listener {
             override fun onPlaybackStateChanged(playbackState: Int) {
+                pictureInPicture?.update()
                 updateMediaPriority()
                 when (playbackState) {
                     Player.STATE_READY -> {
@@ -343,6 +347,7 @@ class PlayerActivity : AppCompatActivity() {
                     resumeWhenForeground = true
                 }
                 // long: 只有片尾自动接续受暂停影响；手动选季是用户明确操作，暂停不应取消。
+                pictureInPicture?.update()
                 if (!playWhenReady && seasonAdvanceAutomatic) cancelSeasonAdvance("自动接续已暂停")
             }
 
@@ -359,6 +364,7 @@ class PlayerActivity : AppCompatActivity() {
                     loading.visibility = View.GONE
                     // 真正出画面了，第一行才切到「播放进度」，之前显示的是解析/下载过程。
                     stageReady = true
+                    pictureInPicture?.update()
                     stageNote = ""
                     diagnostics.firstFrameDisposition(true, generation)
                     if (BuildConfig.DEBUG) android.util.Log.d("PlaybackTrace", "firstFrame episode=$selectedEpisode position=${player.currentPosition}")
@@ -385,6 +391,7 @@ class PlayerActivity : AppCompatActivity() {
                     rememberAspectRatio(aspectRatio)
                 }
                 applyVideoAspect()
+                pictureInPicture?.update()
                 if (fullscreen && videoWidth > 0 && videoHeight > 0) syncFullscreenOrientation()
             }
         })
@@ -432,7 +439,7 @@ class PlayerActivity : AppCompatActivity() {
         updateFullscreenEpisode()
         findViewById<View>(R.id.fullscreen_back).setOnClickListener { toggleFullscreen() }
         playerView.setControllerVisibilityListener(PlayerView.ControllerVisibilityListener { visibility ->
-            if (fullscreen) fullscreenTopBar.visibility = visibility
+            if (fullscreen && !pipUi) fullscreenTopBar.visibility = visibility
         })
 
         statusView = findViewById(R.id.status)
@@ -496,6 +503,11 @@ class PlayerActivity : AppCompatActivity() {
         if (television) configureTelevisionPlayer()
         startPositionTicker()
         root.post { applyVideoAspect() }
+        // long: 小窗展开时尺寸回调晚于模式回调，按最终根布局重新计算普通播放区域高度。
+        aspectLayoutListener = View.OnLayoutChangeListener { _,_,_,_,_,_,_,_,_ ->
+            if(!fullscreen && !pipUi) applyVideoAspect()
+        }
+        root.addOnLayoutChangeListener(aspectLayoutListener)
 
         catalog = createCatalog(dramaId.substringAfter(':'))
         // long: 离线缓存起播不等待网络；同一请求结果也供在线解析与后续选集使用。
@@ -506,6 +518,15 @@ class PlayerActivity : AppCompatActivity() {
             player.playWhenReady = resumeWhenForeground
         }
         loadRelated()
+        pictureInPicture = com.duanju.player.playback.PlaybackPip(this,videoContainer,
+            eligible = { stageReady && failureMessage==null && player.playbackState!=Player.STATE_ENDED },
+            playing = { player.playWhenReady }, aspect = { aspectRatio },
+            toggle = { if(player.playWhenReady) player.pause() else player.play() },
+            disabled = { pauseHiddenPlayback();finish() })
+        videoContainer.addOnLayoutChangeListener { _,left,top,right,bottom,oldLeft,oldTop,oldRight,oldBottom ->
+            if(left!=oldLeft || top!=oldTop || right!=oldRight || bottom!=oldBottom) pictureInPicture?.update()
+        }
+        pictureInPicture?.update()
     }
 
     private fun createCatalog(id: String, initial: DirectClient.SeriesDetail? = null) = SeriesCatalog(
@@ -516,7 +537,10 @@ class PlayerActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        resumed = true
         foreground = true
+        if(pipUi && pictureInPicture?.active!=true) renderPip(false)
+        pictureInPicture?.update()
         diagnostics.snapshot("resume")
         // long: 首次进入仍允许已发起的首集准备流程启动；后台暂停标记为 false 时，回前台继续保持暂停。
         if (!resumeWhenForeground) player.playWhenReady = false
@@ -532,20 +556,75 @@ class PlayerActivity : AppCompatActivity() {
         outState.putBoolean("player_playing", player.playWhenReady && player.playbackState != Player.STATE_ENDED)
     }
 
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        pictureInPicture?.leave()
+    }
+
     override fun onPause() {
         super.onPause()
+        resumed = false
         saveProgress()
+        if(pictureInPicture?.keepPlayingOnPause==true) {
+            // long: 画中画仍是可见播放，保留媒体会话、进度与自动连播，不套用普通退后台暂停。
+            foreground = true
+            updateMediaPriority()
+        } else pauseHiddenPlayback()
+        diagnostics.snapshot("pause")
+    }
+
+    override fun onStop() {
+        super.onStop()
+        // long: 关闭小窗、锁屏或系统拒绝进入画中画后 Activity 才真正不可见，不能留下后台声音。
+        pictureInPicture?.stopped()
+        saveProgress()
+        pauseHiddenPlayback()
+    }
+
+    private fun pauseHiddenPlayback() {
         foreground = false
         cancelSeasonAdvance("自动接续已暂停")
-        // long: 离开播放页保留用户的暂停意图，下载完成也不能在后台自行发声或连播。
         resumeWhenForeground = false
         player.pause()
         updateMediaPriority()
-        diagnostics.snapshot("pause")
+        pictureInPicture?.update()
+    }
+
+    override fun onPictureInPictureModeChanged(inPip:Boolean,newConfig:android.content.res.Configuration) {
+        super.onPictureInPictureModeChanged(inPip,newConfig)
+        pictureInPicture?.modeChanged()
+        foreground = inPip || resumed
+        renderPip(inPip)
+        updateMediaPriority()
+    }
+
+    /** long: 只改变布局，不重建 ExoPlayer；系统全屏恢复时继续当前集、位置、倍速和暂停意图。 */
+    private fun renderPip(inPip:Boolean) {
+        pipUi = inPip
+        if(!::playerView.isInitialized) return
+        playerView.useController = !inPip
+        if(inPip) playerView.hideController()
+        topBar.visibility = if(inPip || fullscreen) View.GONE else View.VISIBLE
+        header.visibility = if(inPip || fullscreen) View.GONE else View.VISIBLE
+        episodePanel.visibility = if(inPip || (if(television) !televisionPanel else fullscreen)) View.GONE else View.VISIBLE
+        fullscreenTopBar.visibility = if(!inPip && fullscreen && playerView.isControllerFullyVisible) View.VISIBLE else View.GONE
+        playbackError.visibility = if(!inPip && failureMessage!=null) View.VISIBLE else View.GONE
+        loading.visibility = if(!inPip && !stageReady && failureMessage==null) View.VISIBLE else View.GONE
+        val padding = initialPadding ?: intArrayOf(0,0,0,0)
+        if(inPip || fullscreen) root.setPadding(0,0,0,0) else root.setPadding(padding[0],padding[1],padding[2],padding[3])
+        WindowCompat.setDecorFitsSystemWindows(window,!inPip && !fullscreen)
+        if(!inPip) {
+            if(fullscreen) { syncFullscreenOrientation();WindowCompat.getInsetsController(window,window.decorView).hide(WindowInsetsCompat.Type.systemBars()) }
+            else WindowCompat.getInsetsController(window,window.decorView).show(WindowInsetsCompat.Type.systemBars())
+        }
+        applyVideoAspect()
+        ViewCompat.requestApplyInsets(root)
     }
 
     override fun onDestroy() {
         super.onDestroy()
+        pictureInPicture?.close()
+        pictureInPicture = null
         main.removeCallbacks(ticker)
         main.removeCallbacks(prefetchTicker)
         main.removeCallbacks(stageTicker)
@@ -835,6 +914,16 @@ class PlayerActivity : AppCompatActivity() {
      */
     private fun applyVideoAspect() {
         if (!::videoContainer.isInitialized) return
+        if(pipUi) {
+            val params = videoContainer.layoutParams as android.widget.LinearLayout.LayoutParams
+            val width = if(television) 0 else ViewGroup.LayoutParams.MATCH_PARENT
+            val weight = if(television) 1f else 0f
+            if(params.width!=width || params.height!=ViewGroup.LayoutParams.MATCH_PARENT || params.weight!=weight) {
+                params.width=width;params.height=ViewGroup.LayoutParams.MATCH_PARENT;params.weight=weight
+                videoContainer.layoutParams=params
+            }
+            return
+        }
         if (television && ::episodePanel.isInitialized) {
             val current = videoContainer.layoutParams as? android.widget.LinearLayout.LayoutParams
             if (current?.width != 0 || current.height != ViewGroup.LayoutParams.MATCH_PARENT || current.weight != 1f) {
@@ -924,7 +1013,7 @@ class PlayerActivity : AppCompatActivity() {
     }
 
     private fun syncFullscreenOrientation() {
-        if (television) return
+        if (television || pipUi) return
         val orientation = if (isLandscapeVideo()) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
         if (requestedOrientation != orientation) requestedOrientation = orientation
     }
@@ -1080,6 +1169,7 @@ class PlayerActivity : AppCompatActivity() {
         mediaQuality = 0
         playingBytes = 0L
         stageReady = false
+        pictureInPicture?.update()
         stageNote = if (waiting != null) "等待预取完成…" else "准备播放…"
         stagePercent = -1
         stageTmp = null
@@ -1124,7 +1214,7 @@ class PlayerActivity : AppCompatActivity() {
         currentCache = null
         mediaLease?.close()
         mediaLease = null
-        playbackError.visibility = View.VISIBLE
+        playbackError.visibility = if(pipUi) View.GONE else View.VISIBLE
         if (television) findViewById<View>(R.id.playback_retry).requestFocus()
         renderStatus()
     }
@@ -1350,7 +1440,7 @@ class PlayerActivity : AppCompatActivity() {
                     main.removeCallbacks(prefetchTicker)
                     main.post(prefetchTicker)
                 }
-            }, timeoutMs = if (BuildConfig.LIBREMPEG_MEDIA) 0 else java.util.concurrent.TimeUnit.MINUTES.toMillis(10)) { tmp, task ->
+            }, timeoutMs = if (BuildConfig.LIBREMPEG_MEDIA) 0 else java.util.concurrent.TimeUnit.MINUTES.toMillis(10), skipExisting = true) { tmp, task ->
                 if (BuildConfig.LIBREMPEG_MEDIA) {
                     LibrempegSession().use { session ->
                         task.onCancel { session.cancel() }.use {

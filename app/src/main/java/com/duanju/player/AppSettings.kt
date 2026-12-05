@@ -14,6 +14,13 @@ object AppSettings {
     fun prefetchNext(context: Context): Boolean = prefs(context).getBoolean("prefetch_next", true)
     fun setPrefetchNext(context: Context, value: Boolean) = prefs(context).edit().putBoolean("prefetch_next", value).apply()
 
+    fun backgroundPip(context: Context): Boolean = prefs(context).getBoolean("background_pip", true)
+    fun setBackgroundPip(context: Context, value: Boolean) = prefs(context).edit().putBoolean("background_pip", value).apply()
+
+    val downloadOptions = listOf(1, 2, 4, 8, 12, 16)
+    fun downloadThreads(context: Context): Int = prefs(context).getInt("download_threads", 8).coerceIn(1, 16)
+    fun setDownloadThreads(context: Context, value: Int) = prefs(context).edit().putInt("download_threads", value.coerceIn(1, 16)).apply()
+
     /** 主题模式：0 跟随系统 / 1 深色 / 2 浅色。 */
     const val THEME_FOLLOW_SYSTEM = 0
     const val THEME_DARK = 1

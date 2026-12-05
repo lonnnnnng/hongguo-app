@@ -79,6 +79,7 @@ class DetailActivity : AppCompatActivity() {
     // long: 上线时间来自网页详情，按季读取；测试可注入以避开真实网络。
     internal var loadSeasonDates: (List<String>, TaskCancellation, (String, String) -> Unit) -> Unit =
         { ids, task, onDate -> NewApiClient.seasonOnlineDates(ids, task, onDate) }
+    private var persistedCacheTask = false
     private var cacheObserver: java.io.Closeable? = null
     internal var startCache: (String, String) -> Unit = { id, title -> EpisodeCacheService.start(this, id, title) }
     private var relatedThread: Thread? = null
@@ -161,9 +162,15 @@ class DetailActivity : AppCompatActivity() {
             try {
                 cancellation.check()
                 val data = loadDetail()
+                val hasTask = runCatching {
+                    val store = com.duanju.player.cache.CacheStore.get(applicationContext)
+                    store.remember(data.id,data.title,data.cover.orEmpty(),data.episodes)
+                    store.series().any { it.id==data.id && (it.catalog!="ready" || it.episodes.any { ep->ep.manual }) }
+                }.getOrDefault(false)
                 cancellation.check()
                 main.post {
                     if (isFinishing || isDestroyed || cancellation.isCancelled || detailCancellation !== cancellation) return@post
+                    persistedCacheTask = hasTask
                     render(data)
                 }
             } catch (e: Exception) {
@@ -435,22 +442,26 @@ class DetailActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         renderPlayAction()
+        val data = detail ?: return
+        executor.execute {
+            val exists = runCatching { com.duanju.player.cache.CacheStore.get(applicationContext).series()
+                .any { it.id==data.id && (it.catalog!="ready" || it.episodes.any { ep->ep.manual }) } }.getOrDefault(false)
+            main.post { if(!isDestroyed && !isFinishing) { persistedCacheTask=exists; renderCacheState() } }
+        }
     }
 
     private fun cacheAllEpisodes() {
         val data = detail ?: return
         if (data.list.none { !it.disabled }) return
-        if (EpisodeCacheService.state(data.id)?.active == true) {
-            AppDialog.Builder(this).setTitle("后台缓存中")
-                .setIcon(R.drawable.ic_cache_download)
-                .setMessage("${EpisodeCacheService.state(data.id)?.label}\n离开页面后仍会继续。可在通知栏查看进度或停止缓存任务。")
-                .setNegativeButton("停止全部缓存") { _, _ -> EpisodeCacheService.stop(this) }
-                .setPositiveButton("继续缓存", null).show()
+        if (persistedCacheTask || EpisodeCacheService.state(data.id)?.phase == com.duanju.player.playback.CacheProgress.Phase.RUNNING) {
+            CacheActivity.open(this, data.id)
             return
         }
         runCatching { startCache(data.id, data.title) }.onSuccess {
-            cacheAllButton.text = "准备缓存"
+            persistedCacheTask = true
+            cacheAllButton.text = "查看缓存"
             CacheBackgroundAccess.afterStart(this)
+            CacheActivity.open(this, data.id)
         }.onFailure {
             AppDialog.Builder(this).setTitle("暂时无法开始缓存")
                 .setMessage("请回到详情页后重试。${it.message.orEmpty().take(120)}")
@@ -461,7 +472,7 @@ class DetailActivity : AppCompatActivity() {
     private fun renderCacheState() {
         val data = detail ?: return
         cacheAllButton.isEnabled = data.list.any { !it.disabled }
-        cacheAllButton.text = EpisodeCacheService.state(data.id)?.label ?: "缓存全集"
+        cacheAllButton.text = if(persistedCacheTask) "查看缓存" else EpisodeCacheService.state(data.id)?.takeIf { it.phase==com.duanju.player.playback.CacheProgress.Phase.RUNNING }?.label ?: "缓存全集"
     }
 
     override fun onStart() {

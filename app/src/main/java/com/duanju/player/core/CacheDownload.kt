@@ -19,9 +19,12 @@ object CacheDownload {
         cancellation: TaskCancellation,
         onTempFile: (File) -> Unit = {},
         timeoutMs: Long = TimeUnit.MINUTES.toMillis(10),
+        skipExisting: Boolean = false,
         writer: (File, TaskCancellation) -> Unit
     ) {
         cancellation.check()
+        val downloadLease = VideoCache.acquireDownload(outFile, cancellation)
+        if (skipExisting && VideoCache.isComplete(outFile)) { downloadLease.close(); return }
         val task = TaskCancellation()
         val registration = cancellation.onCancel { task.cancel() }
         val expired = AtomicBoolean(false)
@@ -58,6 +61,7 @@ object CacheDownload {
             tmp?.delete()
             protection?.close()
             targetProtection.close()
+            downloadLease.close()
         }
     }
 

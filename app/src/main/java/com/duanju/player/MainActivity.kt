@@ -27,6 +27,7 @@ class MainActivity : AppCompatActivity() {
         navItems = mapOf(
             "ranking" to NavEntry(findViewById(R.id.nav_item_ranking), R.id.nav_icon_ranking, R.id.nav_label_ranking),
             "history" to NavEntry(findViewById(R.id.nav_item_history), R.id.nav_icon_history, R.id.nav_label_history),
+            "cache" to NavEntry(findViewById(R.id.nav_item_cache), R.id.nav_icon_cache, R.id.nav_label_cache),
             "settings" to NavEntry(findViewById(R.id.nav_item_settings), R.id.nav_icon_settings, R.id.nav_label_settings)
         )
         navItems.forEach { (tag, entry) ->
@@ -64,6 +65,8 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    internal fun showCache() = switchTo("cache")
+
     internal fun showHome() = switchTo("ranking")
 
     /**
@@ -93,6 +96,7 @@ class MainActivity : AppCompatActivity() {
         "history" -> HistoryFragment()
         "ranking" -> RankingFragment()
         "settings" -> SettingsFragment()
+        "cache" -> CacheFragment()
         else -> RankingFragment()
     }
 

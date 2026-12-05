@@ -48,6 +48,29 @@ class UiInteractionRegressionTest {
         } finally { controller.pause().stop().destroy() }
     }
 
+    @Test fun backgroundWindowSettingPersistsAndUnsupportedDeviceShowsExplanation() {
+        val app=RuntimeEnvironment.getApplication()
+        shadowOf(app.packageManager).setSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE,true)
+        val controller=mainHost()
+        try {
+            val activity=controller.get()
+            activity.findViewById<View>(R.id.nav_item_settings).performClick()
+            val toggle=activity.findViewById<android.widget.Switch>(R.id.background_pip)
+            assertTrue(toggle.isChecked)
+            activity.findViewById<View>(R.id.row_background_pip).performClick()
+            assertFalse(AppSettings.backgroundPip(activity));assertFalse(toggle.isChecked)
+            activity.findViewById<View>(R.id.row_background_pip).performClick()
+            assertTrue(AppSettings.backgroundPip(activity));assertTrue(toggle.isChecked)
+        } finally {controller.pause().stop().destroy()}
+        shadowOf(app.packageManager).setSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE,false)
+        val unsupported=mainHost()
+        try {
+            unsupported.get().findViewById<View>(R.id.nav_item_settings).performClick()
+            assertFalse(unsupported.get().findViewById<android.widget.Switch>(R.id.background_pip).isEnabled)
+            assertEquals("此设备不支持系统画中画",unsupported.get().findViewById<android.widget.TextView>(R.id.background_pip_summary).text.toString())
+        } finally {unsupported.pause().stop().destroy()}
+    }
+
     @Test fun playbackRetryKeepsEpisodeAndGroupSelectionUsesCurrentEpisode() {
         val intent = Intent(RuntimeEnvironment.getApplication(), PlayerActivity::class.java)
             .putExtra("dramaId", "fixture").putExtra("title", "测试剧").putExtra("episodes", 60)

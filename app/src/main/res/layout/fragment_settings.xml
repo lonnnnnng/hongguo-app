@@ -117,6 +117,23 @@
                 android:layout_marginStart="14dp"
                 android:background="@color/divider" />
 
+            <LinearLayout android:id="@+id/row_background_pip" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:minHeight="64dp" android:paddingVertical="8dp" android:paddingHorizontal="14dp"
+                android:gravity="center_vertical" android:orientation="horizontal">
+                <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+                    android:layout_marginEnd="12dp" android:orientation="vertical">
+                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                        android:text="@string/setting_background_pip" android:textColor="?android:attr/textColorPrimary" android:textSize="13.5sp" />
+                    <TextView android:id="@+id/background_pip_summary" android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp" android:text="@string/setting_background_pip_summary"
+                        android:textColor="@color/app_on_surface_variant" android:textSize="11sp" />
+                </LinearLayout>
+                <Switch android:id="@+id/background_pip" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:contentDescription="@string/setting_background_pip" android:minHeight="48dp"
+                    android:thumb="@drawable/switch_thumb" android:track="@drawable/switch_track" />
+            </LinearLayout>
+            <View android:layout_width="match_parent" android:layout_height="1dp" android:layout_marginStart="14dp" android:background="@color/divider" />
+
             <LinearLayout
                 android:id="@+id/row_speed"
                 android:layout_width="match_parent"
@@ -171,7 +188,7 @@
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:text="播放缓存"
+                    android:text="缓存管理"
                     android:textColor="?android:attr/textColorPrimary"
                     android:textSize="13.5sp" />
 
@@ -195,6 +212,18 @@
                 android:layout_height="1dp"
                 android:layout_marginStart="14dp"
                 android:background="@color/divider" />
+
+            <LinearLayout android:id="@+id/row_download_threads" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:minHeight="52dp" android:paddingVertical="8dp" android:paddingHorizontal="14dp"
+                android:background="?attr/selectableItemBackground" android:gravity="center_vertical" android:orientation="horizontal">
+                <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+                    android:text="最大下载线程数" android:textColor="@color/app_on_bg" android:textSize="13.5sp" />
+                <TextView android:id="@+id/download_threads_value" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:textColor="@color/app_on_surface_variant" android:textSize="12sp" />
+                <ImageView android:layout_width="16dp" android:layout_height="16dp" android:layout_marginStart="4dp"
+                    android:contentDescription="@null" android:src="@drawable/ic_chevron_right" />
+            </LinearLayout>
+            <View android:layout_width="match_parent" android:layout_height="1dp" android:layout_marginStart="14dp" android:background="@color/divider" />
 
             <LinearLayout android:id="@+id/row_cache_background" android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:minHeight="52dp" android:paddingVertical="8dp" android:paddingHorizontal="14dp"

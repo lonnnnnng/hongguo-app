@@ -37,6 +37,27 @@ class SettingsFragment : Fragment() {
         }
         view.findViewById<View>(R.id.row_prefetch).setOnClickListener { prefetch.performClick() }
 
+        val pip = view.findViewById<Switch>(R.id.background_pip)
+        val supportsPip = com.duanju.player.playback.PlaybackPip.supported(requireContext())
+        pip.isChecked = supportsPip && AppSettings.backgroundPip(requireContext())
+        pip.isEnabled = supportsPip
+        if (!supportsPip) view.findViewById<TextView>(R.id.background_pip_summary).setText(R.string.setting_background_pip_unavailable)
+        pip.setOnCheckedChangeListener { _, checked ->
+            AppSettings.setBackgroundPip(requireContext(), checked)
+            if (checked && !com.duanju.player.playback.PlaybackPip.systemAllowed(requireContext())) {
+                AppDialog.Builder(requireContext()).setTitle("允许小窗播放")
+                    .setMessage("请在系统设置中允许此应用使用画中画，返回后即可在切到后台时继续播放。")
+                    .setNegativeButton("稍后", null).setPositiveButton("打开设置") { _, _ ->
+                        runCatching { startActivity(android.content.Intent("android.settings.PICTURE_IN_PICTURE_SETTINGS",
+                            android.net.Uri.parse("package:${requireContext().packageName}"))) }.onFailure {
+                            startActivity(android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                android.net.Uri.parse("package:${requireContext().packageName}")))
+                        }
+                    }.show()
+            }
+        }
+        view.findViewById<View>(R.id.row_background_pip).setOnClickListener { if(pip.isEnabled) pip.performClick() }
+
         val speedValue = view.findViewById<TextView>(R.id.speed_value)
         renderSpeed(speedValue)
         view.findViewById<View>(R.id.row_speed).setOnClickListener {
@@ -62,13 +83,16 @@ class SettingsFragment : Fragment() {
         view.findViewById<View>(R.id.row_theme).setOnClickListener { pickTheme() }
 
         cacheSize = view.findViewById(R.id.cache_size)
-        view.findViewById<View>(R.id.row_cache).setOnClickListener { showCacheDialog() }
+        view.findViewById<View>(R.id.row_cache).setOnClickListener { (activity as? MainActivity)?.showCache() ?: CacheActivity.open(requireContext()) }
+        view.findViewById<View>(R.id.row_download_threads).setOnClickListener { DownloadSettingsUi.show(requireActivity()) { renderDownloadThreads() } }
+        renderDownloadThreads()
         refreshCacheSize()
         view.findViewById<View>(R.id.row_cache_background).setOnClickListener { CacheBackgroundAccess.show(requireActivity()) }
     }
 
     override fun onResume() {
         super.onResume()
+        renderDownloadThreads()
         view?.findViewById<TextView>(R.id.cache_background_value)?.text =
             if (CacheBackgroundAccess.unrestricted(requireContext())) "已允许后台运行" else "受电池优化限制"
     }
@@ -76,6 +100,7 @@ class SettingsFragment : Fragment() {
     override fun onHiddenChanged(hidden: Boolean) {
         super.onHiddenChanged(hidden)
         if (!hidden) {
+            renderDownloadThreads()
             refreshCacheSize()
             view?.findViewById<TextView>(R.id.cache_background_value)?.text =
                 if (CacheBackgroundAccess.unrestricted(requireContext())) "已允许后台运行" else "受电池优化限制"
@@ -95,32 +120,8 @@ class SettingsFragment : Fragment() {
         }.start()
     }
 
-    private fun showCacheDialog() {
-        val context = context ?: return
-        AppDialog.Builder(context)
-            .setTitle("播放缓存")
-            .setIcon(R.drawable.ic_delete)
-            .setMessage("当前占用 ${cacheSize?.text ?: "-"}，包含完整剧集、播放分段和下载中的临时文件。")
-            .setPositiveButton("清理缓存") { _, _ -> clearCache() }
-            .setNegativeButton("取消", null)
-            .show()
-    }
-
-    private fun clearCache() {
-        val context = context ?: return
-        Thread {
-            val freed = VideoCache.clear(context)
-            activity?.runOnUiThread {
-                if (isAdded) {
-                    toast("已清理 ${VideoCache.format(freed)}")
-                    refreshCacheSize()
-                }
-            }
-        }.start()
-    }
-
-    private fun toast(message: String) {
-        android.widget.Toast.makeText(requireContext(), message, android.widget.Toast.LENGTH_SHORT).show()
+    private fun renderDownloadThreads() {
+        view?.findViewById<TextView>(R.id.download_threads_value)?.text = "${AppSettings.downloadThreads(requireContext())} 线程"
     }
 
     private fun renderSpeed(target: TextView) {

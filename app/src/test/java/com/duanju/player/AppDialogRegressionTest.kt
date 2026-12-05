@@ -60,8 +60,8 @@ class AppDialogRegressionTest {
             screenshot(theme, "theme-light")
             theme.findViewById<LinearLayout>(R.id.app_dialog_choices).getChildAt(0).performClick()
             assertFalse(theme.isShowing)
-            activity.findViewById<View>(R.id.row_cache).performClick()
-            screenshot(ShadowDialog.getLatestDialog(), "cache-light")
+            activity.findViewById<View>(R.id.row_download_threads).performClick()
+            screenshot(ShadowDialog.getLatestDialog(), "download-threads-light")
         } finally { ShadowDialog.getLatestDialog()?.dismiss(); host.pause().stop().destroy() }
     }
 

@@ -64,7 +64,7 @@ class EpisodeCacheServiceTest {
         }
         try {
             start(service, id)
-            assertTrue(started.await(3, TimeUnit.SECONDS))
+            await { started.count==0L }
             val lock = ShadowPowerManager.getLatestWakeLock()
             assertTrue(lock.isHeld)
             assertTrue(shadowOf(service).isForegroundStopped.not())
@@ -73,17 +73,17 @@ class EpisodeCacheServiceTest {
             // long: 没有 Activity、保持灭屏也继续执行；完成后必须释放唤醒锁与前台通知。
             shadowOf(service.getSystemService(android.os.PowerManager::class.java)).setIsInteractive(false)
             gate.countDown()
-            await { EpisodeCacheService.state(id)?.phase == CacheProgress.Phase.DONE }
+            await { EpisodeCacheService.state(id)?.phase == CacheProgress.Phase.DONE && shadowOf(service).isStoppedBySelf }
             assertEquals(8, peak.get())
             assertEquals(9, calls.get())
             assertEquals(10, EpisodeCacheService.state(id)?.cached)
             assertFalse(lock.isHeld)
             assertTrue(shadowOf(service).isStoppedBySelf)
-            assertEquals("[]", service.getSharedPreferences("episode-cache-queue", 0).getString("queue", null))
+            assertNull(service.getSharedPreferences("episode-cache-queue", 0).getString("queue", null))
         } finally { gate.countDown(); host.destroy(); directory.listFiles()?.filter { it.name.startsWith(id) }?.forEach { it.delete() } }
     }
 
-    @Test fun stopNotificationCancelsInFlightAndClearsSavedQueue() {
+    @Test fun pauseNotificationCancelsInFlightAndKeepsSavedQueue() {
         val host = Robolectric.buildService(EpisodeCacheService::class.java).create()
         val service = host.get()
         val id = "service-stop"
@@ -98,15 +98,14 @@ class EpisodeCacheServiceTest {
         }
         try {
             start(service, id)
-            assertTrue(started.await(3, TimeUnit.SECONDS))
+            await { started.count==0L }
             val lock = ShadowPowerManager.getLatestWakeLock()
             val notification = shadowOf(service.getSystemService(NotificationManager::class.java)).getNotification(1201)
             val stopIntent = shadowOf(notification.actions.single().actionIntent).savedIntent
             service.onStartCommand(stopIntent, 0, 2)
-            assertTrue(cancelled.await(2, TimeUnit.SECONDS))
-            assertFalse(lock.isHeld)
-            assertEquals(CacheProgress.Phase.CANCELLED, EpisodeCacheService.state(id)?.phase)
-            assertEquals("[]", service.getSharedPreferences("episode-cache-queue", 0).getString("queue", null))
+            await { cancelled.count==0L && EpisodeCacheService.state(id)?.phase==CacheProgress.Phase.PAUSED && !lock.isHeld }
+            assertEquals(com.duanju.player.cache.CacheState.PAUSED,com.duanju.player.cache.CacheStore.get(service).episodes(id).single().state)
+            assertNull(service.getSharedPreferences("episode-cache-queue", 0).getString("queue", null))
         } finally { gate.countDown(); host.destroy() }
     }
 
@@ -128,7 +127,7 @@ class EpisodeCacheServiceTest {
             assertEquals(1, EpisodeCacheService.state(id)?.failed)
             service.download = { _, _, episode, _ -> calls.add(episode); File(directory, "${id}_$episode.mp4").writeText("complete") }
             start(service, id)
-            await { EpisodeCacheService.state(id)?.phase == CacheProgress.Phase.DONE }
+            await { EpisodeCacheService.state(id)?.phase == CacheProgress.Phase.DONE && shadowOf(service).isStoppedBySelf }
             assertEquals(listOf(2), calls)
         } finally { host.destroy(); directory.listFiles()?.filter { it.name.startsWith(id) }?.forEach { it.delete() } }
     }
@@ -143,20 +142,76 @@ class EpisodeCacheServiceTest {
             task.onCancel { gate.countDown() }.use { started.countDown(); gate.await(5, TimeUnit.SECONDS); task.check() }
         }
         start(first.get(), id)
-        assertTrue(started.await(3, TimeUnit.SECONDS))
+        await { started.count==0L }
         first.destroy()
+        val directory = VideoCache.dir(first.get())
+        File(directory, "${id}_1.mp4").writeText("already finished")
         val second = Robolectric.buildService(EpisodeCacheService::class.java).create()
         val service = second.get()
-        val directory = VideoCache.dir(service)
-        File(directory, "${id}_1.mp4").writeText("already finished")
         val calls = java.util.concurrent.CopyOnWriteArrayList<Int>()
         service.loadDetail = { _, _ -> detail(id, 2) }
         service.download = { _, _, episode, _ -> calls.add(episode); File(directory, "${id}_$episode.mp4").writeText("complete") }
         try {
             service.onStartCommand(null, 0, 2)
-            await { EpisodeCacheService.state(id)?.phase == CacheProgress.Phase.DONE }
+            await { EpisodeCacheService.state(id)?.phase == CacheProgress.Phase.DONE && shadowOf(service).isStoppedBySelf }
             assertEquals(listOf(2), calls)
             assertFalse(ShadowPowerManager.getLatestWakeLock().isHeld)
         } finally { second.destroy(); directory.listFiles()?.filter { it.name.startsWith(id) }?.forEach { it.delete() } }
     }
+    @Test fun changingLimitWaitsForCancelledWorkersBeforeRefillingAndPausePersists() {
+        val host=Robolectric.buildService(EpisodeCacheService::class.java).create()
+        val service=host.get();val store=com.duanju.player.cache.CacheStore.get(service)
+        val id="limit";val active=AtomicInteger();val exited=AtomicInteger()
+        AppSettings.setDownloadThreads(service,4)
+        service.loadDetail={_,_->detail(id,6)}
+        service.download={_,_,_,task->
+            active.incrementAndGet()
+            try { while(!task.isCancelled) Thread.sleep(5); task.check() }
+            finally { active.decrementAndGet();exited.incrementAndGet() }
+        }
+        fun command(action:String)=service.onStartCommand(Intent(service,EpisodeCacheService::class.java).setAction(action),0,2)
+        try {
+            start(service,id);await {active.get()==4}
+            AppSettings.setDownloadThreads(service,1);command(EpisodeCacheService.LIMIT)
+            await {active.get()==1 && exited.get()==3}
+            assertEquals(5,store.episodes(id).count {it.state==com.duanju.player.cache.CacheState.QUEUED})
+            AppSettings.setDownloadThreads(service,2);command(EpisodeCacheService.LIMIT)
+            await {active.get()==2}
+            command(EpisodeCacheService.PAUSE)
+            await {active.get()==0 && EpisodeCacheService.state(id)?.phase==CacheProgress.Phase.PAUSED}
+            store.recover()
+            assertTrue(store.episodes(id).all {it.state==com.duanju.player.cache.CacheState.PAUSED})
+            command(EpisodeCacheService.RESUME);await {active.get()==2}
+        } finally {host.destroy();await {active.get()==0}}
+    }
+
+    @Test fun deletingWaitsForActualWorkerExitAndPreservesPlayingFile() {
+        val host=Robolectric.buildService(EpisodeCacheService::class.java).create()
+        val service=host.get();val store=com.duanju.player.cache.CacheStore.get(service)
+        val id="delete";val started=CountDownLatch(1);val cancelled=CountDownLatch(1);val release=CountDownLatch(1)
+        val partial=com.duanju.player.playback.EpisodeCacheDownloader.partial(service,id,1)
+        service.loadDetail={_,_->detail(id,1)}
+        service.download={_,_,_,task->
+            VideoCache.protect(partial).use {
+                partial.mkdirs();File(partial,"source.part").writeText("saved segment")
+                task.onCancel {cancelled.countDown()}.use {started.countDown();release.await(5,TimeUnit.SECONDS);task.check()}
+            }
+        }
+        fun delete()=service.onStartCommand(Intent(service,EpisodeCacheService::class.java).setAction(EpisodeCacheService.DELETE).putExtra("dramaId",id),0,2)
+        try {
+            start(service,id);await {started.count==0L}
+            delete();await {cancelled.count==0L}
+            assertTrue(partial.exists())
+            release.countDown();await {store.episodes(id).isEmpty()}
+            assertFalse(partial.exists())
+            val file=store.file(id,1);file.writeText("playing complete");store.scan()
+            VideoCache.protect(file).use {
+                delete()
+                await {org.robolectric.shadows.ShadowToast.getTextOfLatestToast()?.contains("结束播放")==true}
+                assertTrue(file.exists());assertEquals(1,store.episodes(id).size)
+            }
+            delete();await {store.episodes(id).isEmpty() && !file.exists()}
+        } finally {release.countDown();host.destroy()}
+    }
+
 }

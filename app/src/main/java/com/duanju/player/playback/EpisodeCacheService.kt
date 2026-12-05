@@ -1,227 +1,249 @@
 package com.duanju.player.playback
 
-import android.app.Notification
-import android.app.NotificationChannel
-import android.app.NotificationManager
-import android.app.PendingIntent
-import android.app.Service
+import android.app.*
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
-import android.os.Build
-import android.os.Handler
-import android.os.IBinder
-import android.os.Looper
-import android.os.PowerManager
+import android.os.*
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
-import com.duanju.player.DetailActivity
+import com.duanju.player.AppSettings
+import com.duanju.player.CacheActivity
 import com.duanju.player.R
-import com.duanju.player.core.DirectClient
-import com.duanju.player.core.TaskCancellation
+import com.duanju.player.cache.*
+import com.duanju.player.core.*
 import com.duanju.player.core.nativeapi.NewApiClient
-import org.json.JSONArray
-import org.json.JSONObject
 import java.io.Closeable
 import java.util.concurrent.Executors
-import java.util.concurrent.Future
 import java.util.concurrent.TimeUnit
 
-/** long: 用户主动缓存由 dataSync 前台服务持有，页面退出、锁屏和主题重建都不再取消任务。 */
+/** long: 单调度线程串行变更任务；下载完成/取消真正退出后才释放名额，避免暂停后继续突破并发上限。 */
 class EpisodeCacheService : Service() {
-    private data class Request(val id: String, val title: String)
-    private val queue = ArrayDeque<Request>()
-    private val main = Handler(Looper.getMainLooper())
-    private val coordinator = Executors.newSingleThreadExecutor()
-    private val workers = Executors.newFixedThreadPool(8)
-    private var current: Request? = null
-    private var cancellation: TaskCancellation? = null
-    private var job: Future<*>? = null
-    private var wakeLock: PowerManager.WakeLock? = null
-    private var foregroundStarted = false
-    internal var loadDetail: (String, TaskCancellation) -> DirectClient.SeriesDetail = { id, task -> NewApiClient.detail(id, task) }
-    internal var download: (String, List<DirectClient.SeriesEpisode>, Int, TaskCancellation) -> Unit =
-        { id, episodes, episode, task -> EpisodeCacheDownloader.download(applicationContext, id, episodes, episode, task) }
-    private val renewWakeLock = object : Runnable {
-        override fun run() {
-            // long: 每次持锁都有截止；服务存活且有任务才续期，异常结束不会永久持有 CPU。
-            wakeLock?.acquire(TimeUnit.MINUTES.toMillis(30))
-            main.postDelayed(this, TimeUnit.MINUTES.toMillis(10))
+    private data class Active(val episode: CacheEpisode?, val task: TaskCancellation)
+    private val workers=Executors.newFixedThreadPool(16)
+    private val active=LinkedHashMap<String,Active>()
+    private val main=Handler(Looper.getMainLooper())
+    private lateinit var store:CacheStore
+    @Volatile private var destroyed=false
+    private var wakeLock:PowerManager.WakeLock?=null
+    private var foregroundStarted=false
+    private var lastNotice=0L
+    @Volatile private var commandGeneration=0L
+    private var handledGeneration=0L
+    private var handledStartId=0
+    internal var loadDetail:(String,TaskCancellation)->DirectClient.SeriesDetail={ id,task -> NewApiClient.detail(id,task) }
+    internal var download:(String,List<DirectClient.SeriesEpisode>,Int,TaskCancellation)->Unit = { id,episodes,number,task ->
+        EpisodeCacheDownloader.download(applicationContext,id,episodes,number,task) { progress ->
+            post { if(active["${id}_$number"]?.task===task && !task.isCancelled) {
+                store.progress(id,number,progress)
+                publish()
+            } }
         }
     }
-
+    private val renew=object:Runnable {
+        override fun run() {
+            wakeLock?.acquire(TimeUnit.MINUTES.toMillis(30))
+            if(wakeLock!=null) main.postDelayed(this,TimeUnit.MINUTES.toMillis(10))
+        }
+    }
     override fun onCreate() {
         super.onCreate()
-        if (Build.VERSION.SDK_INT >= 26) {
-            getSystemService(NotificationManager::class.java).createNotificationChannel(
-                NotificationChannel(CHANNEL, "剧集缓存", NotificationManager.IMPORTANCE_LOW).apply {
-                    description = "显示后台缓存进度，可随时停止"
-                    setShowBadge(false)
-                })
-        }
-        val saved = runCatching { JSONArray(getSharedPreferences(PREFS, MODE_PRIVATE).getString("queue", "[]")) }.getOrDefault(JSONArray())
-        for (i in 0 until saved.length()) {
-            val item = saved.optJSONObject(i) ?: continue
-            val id = item.optString("id")
-            if (id.isNotBlank() && queue.none { it.id == id }) queue.add(Request(id, item.optString("title")))
-        }
-        queue.forEach { publish(CacheProgress(it.id, it.title)) }
+        running=true
+        store=CacheStore.get(this)
+        if(Build.VERSION.SDK_INT>=26) getSystemService(NotificationManager::class.java).createNotificationChannel(
+            NotificationChannel(CHANNEL,"剧集缓存",NotificationManager.IMPORTANCE_LOW).apply { setShowBadge(false) })
+        controller.execute { store.recover(); store.scan() }
     }
-
-    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == STOP) {
-            cancelAll()
-            return START_NOT_STICKY
+    override fun onStartCommand(intent:Intent?,flags:Int,startId:Int):Int {
+        val generation=++commandGeneration
+        if(!foregroundStarted) {
+            ServiceCompat.startForeground(this,NOTICE,notification(emptyList()),if(Build.VERSION.SDK_INT>=29) ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC else 0)
+            foregroundStarted=true
         }
-        // long: 先满足前台启动时限，再读目录/下载；进程被回收时从持久队列恢复并跳过完整缓存。
-        if (!foregroundStarted) {
-            ServiceCompat.startForeground(this, NOTIFICATION_ID, notification(null),
-                if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC else 0)
-            foregroundStarted = true
-        }
-        val id = intent?.getStringExtra("dramaId").orEmpty()
-        if (id.isNotBlank() && current?.id != id && queue.none { it.id == id }) {
-            val request = Request(id, intent?.getStringExtra("title").orEmpty())
-            queue.add(request)
-            publish(CacheProgress(request.id, request.title))
-            persist()
-        }
-        if (current == null) startNext()
-        return if (current != null || queue.isNotEmpty()) START_STICKY else START_NOT_STICKY
-    }
-
-    private fun startNext() {
-        if (queue.isEmpty()) {
-            releasePower()
-            if (foregroundStarted) stopForeground(STOP_FOREGROUND_REMOVE)
-            foregroundStarted = false
-            stopSelf()
-            return
-        }
-        val request = queue.removeFirst().also { current = it }
-        val task = TaskCancellation().also { cancellation = it }
-        persist()
-        if (wakeLock == null) {
-            wakeLock = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "hongguo:episode-cache").apply {
-                setReferenceCounted(false)
-            }
-            renewWakeLock.run()
-        }
-        update(CacheProgress(request.id, request.title, phase = CacheProgress.Phase.LOADING))
-        job = coordinator.submit {
-            val result = try {
-                task.check()
-                val detail = loadDetail(request.id, task)
-                task.check()
-                check(detail.id == request.id) { "目录与缓存任务不匹配" }
-                CacheBatch(applicationContext, workers, download).run(detail, task) { state ->
-                    main.post { if (cancellation === task && !task.isCancelled) update(state) }
+        post {
+            handledGeneration=generation
+            handledStartId=startId
+            val id=intent?.getStringExtra("dramaId")?.takeIf(CacheStore::validId)
+            val numbers=intent?.getIntArrayExtra("numbers")?.toSet()
+            when(intent?.action) {
+                PAUSE, STOP -> { store.pause(id,numbers); cancelMatching(id,numbers) }
+                RESUME -> store.resume(id,numbers)
+                RETRY -> store.resume(id,numbers,true)
+                DELETE -> if(id!=null) {
+                    // long: 播放中的文件不删除；主动下载由本服务先取消并等其退出后清理。
+                    val selected=store.selected(id,numbers)
+                    val blocked=selected.any { VideoCache.isProtected(store.file(id,it.number)) && it.key !in active }
+                    if(blocked) showMessage("有分集正在播放或自动缓存，请结束播放后删除")
+                    else { store.markDelete(id,numbers); cancelMatching(id,numbers) }
                 }
-            } catch (error: Exception) {
-                if (!task.isCancelled) android.util.Log.w("EpisodeCache", "整季缓存失败", error)
-                CacheProgress(request.id, request.title, phase = if (task.isCancelled) CacheProgress.Phase.CANCELLED else CacheProgress.Phase.FAILED)
+                LIMIT -> {
+                    val limit=AppSettings.downloadThreads(this)
+                    active.values.filter { it.episode!=null && !it.task.isCancelled }.drop(limit).forEach {
+                        val ep=it.episode!!; store.state(ep.series,ep.number,CacheState.QUEUED); it.task.cancel()
+                    }
+                }
+                else -> if(id!=null) store.enqueue(id,intent?.getStringExtra("title").orEmpty())
             }
-            main.post {
-                if (cancellation !== task) return@post
-                update(result)
-                cancellation = null
-                current = null
-                job = null
-                persist()
-                startNext()
-            }
+            schedule()
+        }
+        return START_STICKY
+    }
+    private fun cancelMatching(id:String?,numbers:Set<Int>?) {
+        active.forEach { (key,value) ->
+            val matches=if(value.episode!=null) (id==null || value.episode.series==id) && (numbers==null || value.episode.number in numbers)
+                else numbers==null && (id==null || key=="catalog:$id")
+            if(matches) value.task.cancel()
         }
     }
-
-    @android.annotation.SuppressLint("MissingPermission") // long: 前台服务可在通知权限未授予时运行；系统决定通知是否展示。
-    private fun update(state: CacheProgress) {
-        publish(state)
-        getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification(state))
-    }
-
-    private fun persist() {
-        val pending = listOfNotNull(current) + queue.toList()
-        val json = JSONArray().apply { pending.forEach { put(JSONObject().put("id", it.id).put("title", it.title)) } }
-        getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString("queue", json.toString()).commit()
-    }
-
-    private fun notification(state: CacheProgress?): Notification {
-        val open = Intent(this, DetailActivity::class.java).putExtra("dramaId", state?.id ?: current?.id)
-            .putExtra("title", state?.title ?: current?.title).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
-        val content = PendingIntent.getActivity(this, 0, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        val stop = PendingIntent.getService(this, 1, Intent(this, EpisodeCacheService::class.java).setAction(STOP), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        return NotificationCompat.Builder(this, CHANNEL)
-            .setSmallIcon(R.drawable.ic_cache_download)
-            .setContentTitle(state?.title?.takeIf(String::isNotBlank)?.let { "正在缓存 · $it" } ?: "正在准备剧集缓存")
-            .setContentText(state?.let { if (it.failed > 0) "${it.label} · ${it.failed} 集失败" else it.label } ?: "锁屏后继续缓存")
-            .setContentIntent(content).setOnlyAlertOnce(true).setOngoing(true)
-            .setCategory(NotificationCompat.CATEGORY_PROGRESS)
-            .setProgress(state?.total ?: 0, state?.cached ?: 0, state == null || state.total == 0)
-            .addAction(R.drawable.ic_close, "停止缓存", stop)
-            .build()
-    }
-
-    private fun cancelAll() {
-        (listOfNotNull(current) + queue.toList()).forEach { request ->
-            publish((states[request.id] ?: CacheProgress(request.id, request.title)).copy(phase = CacheProgress.Phase.CANCELLED))
+    private fun schedule() {
+        if(destroyed) return
+        finishDeletes()
+        val series=store.series()
+        val loading=series.firstOrNull { it.catalog=="queued" && "catalog:${it.id}" !in active }
+        if(loading!=null && active.keys.none { it.startsWith("catalog:") }) {
+            val key="catalog:${loading.id}"; val task=TaskCancellation()
+            active[key]=Active(null,task); store.catalog(loading.id,"loading")
+            workers.execute {
+                val result=runCatching { task.check(); loadDetail(loading.id,task).also { check(it.id==loading.id); task.check() } }
+                post {
+                    if(active[key]?.task!==task) return@post
+                    active.remove(key)
+                    if(!task.isCancelled) result.onSuccess { store.accept(it); store.scan() }
+                        .onFailure { store.catalog(loading.id,"failed","读取目录失败，请重试") }
+                    schedule()
+                }
+            }
         }
-        cancellation?.cancel()
-        cancellation = null
-        job?.cancel(true)
-        job = null
-        current = null
-        queue.clear()
-        persist()
-        releasePower()
-        if (foregroundStarted) stopForeground(STOP_FOREGROUND_REMOVE)
-        foregroundStarted = false
-        stopSelf()
+        val limit=AppSettings.downloadThreads(this)
+        val pending=store.episodes().filter { it.state==CacheState.QUEUED && it.key !in active }
+        for(ep in pending) {
+            if(active.values.count { it.episode!=null }>=limit) break
+            val task=TaskCancellation(); active[ep.key]=Active(ep,task)
+            store.state(ep.series,ep.number,CacheState.PREPARING)
+            workers.execute {
+                val result=runCatching {
+                    task.check()
+                    val chapters=store.episodes(ep.series).map { DirectClient.SeriesEpisode(it.number,it.video,0,false) }
+                    download(ep.series,chapters,ep.number,task)
+                    task.check(); check(VideoCache.isComplete(store.file(ep.series,ep.number))) { "缓存成品未生成" }
+                }
+                post {
+                    if(active[ep.key]?.task!==task) return@post
+                    active.remove(ep.key)
+                    if(!task.isCancelled) {
+                        result.onSuccess { store.state(ep.series,ep.number,CacheState.DONE); store.scan() }
+                            .onFailure { error ->
+                                if(error is CacheSpaceException || (error.message.orEmpty().contains("ENOSPC"))) {
+                                    store.pause(); cancelMatching(null,null)
+                                    store.state(ep.series,ep.number,CacheState.PAUSED,"空间不足，请清理后继续")
+                                    showMessage("存储空间不足，缓存任务已暂停")
+                                } else store.state(ep.series,ep.number,CacheState.FAILED,"下载失败，请重试")
+                            }
+                    }
+                    schedule()
+                }
+            }
+        }
+        val unfinished=store.series().any { it.active }
+        val busy=active.isNotEmpty() || unfinished
+        main.post {
+            if(destroyed) return@post
+            if(busy && wakeLock==null) {
+                wakeLock=getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"hongguo:episode-cache").apply { setReferenceCounted(false) }
+                renew.run()
+            }
+        }
+        publish(force=true)
+        val generation=handledGeneration
+        val startId=handledStartId
+        if(!busy) main.post {
+            // long: 新指令到达后不撤销前台服务，避免旧的空闲回调中止刚恢复的任务。
+            if (generation!=commandGeneration || destroyed) return@post
+            releasePower()
+            stopForeground(STOP_FOREGROUND_DETACH)
+            foregroundStarted=false
+            stopSelfResult(startId)
+        }
     }
-
-    private fun releasePower() {
-        main.removeCallbacks(renewWakeLock)
-        wakeLock?.let { if (it.isHeld) it.release() }
-        wakeLock = null
+    private fun finishDeletes() = synchronized(store) {
+        store.episodes().filter { it.state==CacheState.DELETING && it.key !in active && "catalog:${it.series}" !in active }.forEach { ep ->
+            val file=store.file(ep.series,ep.number)
+            val partial=EpisodeCacheDownloader.partial(this,ep.series,ep.number)
+            if(VideoCache.deleteManaged(file) && VideoCache.deleteManaged(partial)) {
+                VideoCache.dir(this).listFiles().orEmpty().filter { it.name.startsWith(file.name+".") && it.name.endsWith(".tmp") }.forEach { VideoCache.deleteManaged(it) }
+                CacheMeta.remove(this,file); store.remove(ep.series,ep.number)
+            } else { store.state(ep.series,ep.number,if(VideoCache.isComplete(file)) CacheState.DONE else CacheState.PAUSED,"文件正在使用，请稍后删除"); showMessage("部分缓存正在使用，已保留") }
+        }
+        store.series().filter { it.catalog=="deleting" && "catalog:${it.id}" !in active && it.episodes.any { e -> e.state!=CacheState.DELETING } }.forEach { store.catalog(it.id,"ready") }
+        store.prune()
     }
-
-    override fun onTimeout(startId: Int, fgsType: Int) { cancelAll() }
-    override fun onBind(intent: Intent?): IBinder? = null
+    @android.annotation.SuppressLint("MissingPermission")
+    private fun publish(force:Boolean=false) {
+        val series=store.series().filter { it.episodes.isNotEmpty() || it.catalog!="ready" }
+        main.post {
+            if(destroyed) return@post
+            summaries.clear()
+            series.forEach { item ->
+                val phase=when { item.active -> CacheProgress.Phase.RUNNING; item.label=="已暂停" -> CacheProgress.Phase.PAUSED;
+                    item.label=="部分失败" -> CacheProgress.Phase.FAILED; else -> CacheProgress.Phase.DONE }
+                val state=CacheProgress(item.id,item.title,item.complete,maxOf(item.count,item.episodes.size),item.episodes.count { it.state==CacheState.FAILED },phase)
+                summaries[item.id]=state; observers.toList().forEach { it(state) }
+            }
+            val now=SystemClock.elapsedRealtime()
+            if(series.isEmpty()) { getSystemService(NotificationManager::class.java).cancel(NOTICE); return@post }
+            if(force || now-lastNotice>=1000) { lastNotice=now; getSystemService(NotificationManager::class.java).notify(NOTICE,notification(series)) }
+        }
+    }
+    private fun notification(series:List<CacheSeries>):Notification {
+        val active=series.any { it.active }; val paused=series.any { it.label=="已暂停" }
+        val fraction=if(series.sumOf {it.episodes.size}==0) 0 else (series.sumOf {s->s.episodes.sumOf {it.fraction}}/series.sumOf {it.episodes.size}*1000).toInt()
+        val count=series.sumOf { it.complete }; val total=series.sumOf { it.episodes.size }
+        val open=PendingIntent.getActivity(this,0,Intent(this,CacheActivity::class.java),PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val command=Intent(this,EpisodeCacheService::class.java).setAction(if(active) PAUSE else RESUME)
+        val action=if(Build.VERSION.SDK_INT>=26) PendingIntent.getForegroundService(this,1,command,PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+            else PendingIntent.getService(this,1,command,PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        return NotificationCompat.Builder(this,CHANNEL).setSmallIcon(R.drawable.ic_cache_download)
+            .setContentTitle(when {active->"正在缓存剧集";paused->"缓存已暂停";series.any { it.hasTask }->"缓存任务待处理";else->"缓存已完成"})
+            .setContentText("已缓存 $count/$total 集" + if(active) " · ${VideoCache.formatSize(series.sumOf { it.speed })}/s" else " · 点击管理")
+            .setContentIntent(open).setOnlyAlertOnce(true).setOngoing(active).setAutoCancel(!active)
+            .setProgress(if(active) 1000 else 0,if(active) fraction else 0,active && total==0)
+            .apply { if(active || paused) addAction(R.drawable.ic_cache_download,if(active) "全部暂停" else "全部继续",action) }.build()
+    }
+    private fun post(block:()->Unit) { if(!destroyed) runCatching { controller.execute { if(!destroyed) block() } } }
+    private fun showMessage(text:String)=main.post { android.widget.Toast.makeText(this,text,android.widget.Toast.LENGTH_LONG).show() }
+    private fun releasePower() { main.removeCallbacks(renew); wakeLock?.let { if(it.isHeld) it.release() }; wakeLock=null }
+    override fun onTimeout(startId:Int,fgsType:Int) { post { store.pause(); cancelMatching(null,null); schedule() } }
+    override fun onBind(intent:Intent?):IBinder?=null
     override fun onDestroy() {
-        // long: 非主动停止保留队列；系统恢复服务后仅重试未完成分集。
-        cancellation?.cancel()
-        cancellation = null
-        job?.cancel(true)
-        coordinator.shutdownNow()
-        workers.shutdownNow()
-        main.removeCallbacksAndMessages(null)
-        releasePower()
-        super.onDestroy()
+        destroyed=true
+        running=false
+        // long: 不把系统回收误记为用户暂停；重新创建服务时恢复原有进行中状态。
+        controller.execute { active.values.forEach { it.task.cancel() }; workers.shutdown(); active.clear() }
+        main.removeCallbacksAndMessages(null); releasePower(); super.onDestroy()
     }
-
     companion object {
-        private const val CHANNEL = "episode-cache"
-        private const val NOTIFICATION_ID = 1201
-        private const val PREFS = "episode-cache-queue"
-        private const val STOP = "com.duanju.player.STOP_EPISODE_CACHE"
-        private val states = LinkedHashMap<String, CacheProgress>()
-        private val observers = LinkedHashSet<(CacheProgress) -> Unit>()
-        internal fun state(id: String) = states[id]
-        internal fun observe(observer: (CacheProgress) -> Unit): Closeable {
-            observers.add(observer)
-            return Closeable { observers.remove(observer) }
-        }
-        private fun publish(state: CacheProgress) {
-            states[state.id] = state
-            if (states.size > 100) states.entries.firstOrNull { !it.value.active }?.let { states.remove(it.key) }
-            observers.toList().forEach { it(state) }
-        }
-        fun start(context: Context, id: String, title: String) {
-            ContextCompat.startForegroundService(context, Intent(context, EpisodeCacheService::class.java)
-                .putExtra("dramaId", id).putExtra("title", title))
-        }
-        fun stop(context: Context) {
-            context.startService(Intent(context, EpisodeCacheService::class.java).setAction(STOP))
+        // long: 服务重建仍串行排在旧服务取消之后，避免旧调度器覆盖恢复后的任务状态。
+        private val controller=Executors.newSingleThreadExecutor { Thread(it,"cache-coordinator").apply { isDaemon=true } }
+        @Volatile internal var running=false
+            private set
+        private const val CHANNEL="episode-cache"
+        private const val NOTICE=1201
+        private const val STOP="com.duanju.player.STOP_EPISODE_CACHE"
+        internal const val PAUSE="cache.pause"
+        internal const val RESUME="cache.resume"
+        internal const val RETRY="cache.retry"
+        internal const val DELETE="cache.delete"
+        internal const val LIMIT="cache.limit"
+        private val summaries=LinkedHashMap<String,CacheProgress>()
+        private val observers=LinkedHashSet<(CacheProgress)->Unit>()
+        internal fun state(id:String)=summaries[id]
+        internal fun observe(observer:(CacheProgress)->Unit):Closeable { observers.add(observer); return Closeable { observers.remove(observer) } }
+        fun start(context:Context,id:String,title:String)=command(context,null,id,title=title)
+        fun stop(context:Context)=command(context,PAUSE)
+        internal fun command(context:Context,action:String?,id:String?=null,numbers:Set<Int>?=null,title:String="") {
+            ContextCompat.startForegroundService(context,Intent(context,EpisodeCacheService::class.java).setAction(action)
+                .putExtra("dramaId",id?.substringAfter(':')).putExtra("title",title).apply { if(numbers!=null) putExtra("numbers",numbers.toIntArray()) })
         }
     }
 }

@@ -52,6 +52,24 @@ class AsyncPageRegressionTest {
         assertNull(shadowOf(RuntimeEnvironment.getApplication() as android.app.Application).nextStoppedService)
     }
 
+    @Test fun detailsOpenExistingPausedTasksInsteadOfRestartingAfterProcessRecovery() {
+        val id="paused-detail"
+        val app=RuntimeEnvironment.getApplication()
+        val data=DirectClient.SeriesDetail(id,"暂停测试",null,1,0,1,"",emptyList(),"",listOf(DirectClient.SeriesEpisode(1,"v1",60,false)))
+        val store=com.duanju.player.cache.CacheStore.get(app)
+        store.accept(data);store.pause(id);store.recover()
+        val controller=Robolectric.buildActivity(DetailActivity::class.java,Intent(app,DetailActivity::class.java).putExtra("dramaId",id))
+        val activity=controller.get()
+        activity.loadDetail={data};activity.loadSeasons={emptyList()};activity.loadSeasonDates={_,_,_->}
+        try {
+            controller.setup();finishQueuedWork(activity)
+            activity.findViewById<View>(R.id.detail_cache_all).performClick()
+            assertEquals(CacheActivity::class.java.name,shadowOf(activity).nextStartedActivity.component!!.className)
+            assertNull(shadowOf(activity).nextStartedService)
+            assertEquals(com.duanju.player.cache.CacheState.PAUSED,store.episodes(id).single().state)
+        } finally {controller.pause().stop().destroy()}
+    }
+
     @Test fun historyDetailsResumeSavedEpisodeOnlyAfterExplicitPlay() {
         val id = "history-detail"
         val app = RuntimeEnvironment.getApplication()

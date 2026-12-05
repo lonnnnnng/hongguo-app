@@ -14,6 +14,24 @@ import java.util.concurrent.TimeUnit
 class CacheDownloadTest {
     @get:Rule val temp = TemporaryFolder()
 
+    @Test fun waitingWriterRechecksCompletedFileAndSkipsDuplicateWork() {
+        val out=File(temp.root,"same-episode.mp4")
+        val executor=Executors.newSingleThreadExecutor()
+        val waiting=CountDownLatch(1)
+        val lease=VideoCache.acquireDownload(out)
+        try {
+            val future=executor.submit {
+                waiting.countDown()
+                CacheDownload.write(out,TaskCancellation(),skipExisting=true) { _,_->fail("已有缓存不能重复下载") }
+            }
+            assertTrue(waiting.await(2,TimeUnit.SECONDS))
+            out.writeText("existing complete")
+            lease.close()
+            future.get(2,TimeUnit.SECONDS)
+            assertEquals("existing complete",out.readText())
+        } finally {executor.shutdownNow()}
+    }
+
     @Test fun pausableWriterHasNoWallClockDeadlineButStillHonorsCancellation() {
         val out = File(temp.root, "paused.mp4")
         val cancellation = TaskCancellation()

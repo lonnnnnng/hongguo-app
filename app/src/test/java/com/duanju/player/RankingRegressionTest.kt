@@ -123,7 +123,7 @@ class RankingRegressionTest {
         val calls = mutableListOf<Pair<RankingSelection, RankingCursor?>>()
         host({ _, choice, cursor, _ -> calls += choice to cursor; page(choice, if (cursor == null) choice.category else "second", cursor == null) }) { activity, fragment ->
             assertTrue(activity.findViewById<View>(R.id.nav_item_ranking).isSelected)
-            assertEquals(3, activity.findViewById<LinearLayout>(R.id.bottom_nav).childCount)
+            assertEquals(4, activity.findViewById<LinearLayout>(R.id.bottom_nav).childCount)
             fragment.select(comic); finish(fragment)
             fragment.load(false); finish(fragment)
             fragment.select(all); finish(fragment)

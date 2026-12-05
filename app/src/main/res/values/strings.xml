@@ -13,4 +13,7 @@
     <string name="setting_auto_next">自动连播下一集</string>
     <string name="setting_prefetch_next">预加载下一集</string>
     <string name="series_title">系列</string>
+    <string name="setting_background_pip">后台小窗播放</string>
+    <string name="setting_background_pip_summary">切到后台时继续播放，点小窗全屏按钮返回应用</string>
+    <string name="setting_background_pip_unavailable">此设备不支持系统画中画</string>
 </resources>

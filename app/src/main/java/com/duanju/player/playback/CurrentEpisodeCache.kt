@@ -38,7 +38,7 @@ class CurrentEpisodeCache private constructor(
         Thread({
             android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND)
             try {
-                CacheDownload.write(target, cancellation, timeoutMs = 0) { tmp, task ->
+                CacheDownload.write(target, cancellation, timeoutMs = 0, skipExisting = true) { tmp, task ->
                     val raw = LibrempegSession().use { session ->
                         task.onCancel { session.cancel() }.use {
                             session.open(url, spade, caFile, range, true)
