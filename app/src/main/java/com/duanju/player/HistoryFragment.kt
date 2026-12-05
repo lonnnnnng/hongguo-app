@@ -5,12 +5,9 @@ import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import androidx.appcompat.app.AlertDialog
 import androidx.fragment.app.Fragment
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
-import androidx.annotation.OptIn
-import androidx.media3.common.util.UnstableApi
 
 class HistoryFragment : Fragment() {
 
@@ -25,7 +22,7 @@ class HistoryFragment : Fragment() {
         view.findViewById<View>(R.id.history_home).setOnClickListener { (activity as? MainActivity)?.showHome() }
         list.layoutManager = LinearLayoutManager(requireContext())
         adapter = HistoryAdapter(
-            onPick = { entry -> openPlayer(entry) },
+            onPick = { entry -> openDetail(entry) },
             onDelete = { entry -> confirmDelete(entry) }
         )
         list.adapter = adapter
@@ -49,11 +46,11 @@ class HistoryFragment : Fragment() {
         empty.visibility = if (entries.isEmpty()) View.VISIBLE else View.GONE
     }
 
-    @OptIn(UnstableApi::class)
-    private fun openPlayer(entry: HistoryEntry) {
+    private fun openDetail(entry: HistoryEntry) {
         startActivity(
-            Intent(requireContext(), PlayerActivity::class.java)
+            Intent(requireContext(), DetailActivity::class.java)
                 .putExtra("dramaId", entry.id)
+                .putExtra("fromHistory", true)
                 .putExtra("title", entry.title)
                 .putExtra("episodes", entry.episodes)
                 .putExtra("cover", entry.cover)
@@ -61,8 +58,9 @@ class HistoryFragment : Fragment() {
     }
 
     private fun confirmDelete(entry: HistoryEntry) {
-        AlertDialog.Builder(requireContext())
+        AppDialog.Builder(requireContext())
             .setTitle("删除播放记录")
+            .setIcon(R.drawable.ic_delete)
             .setMessage("确定删除《${entry.title}》的播放记录吗？")
             .setNegativeButton("取消", null)
             .setPositiveButton("删除") { _, _ ->

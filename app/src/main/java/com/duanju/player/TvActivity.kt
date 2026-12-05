@@ -348,8 +348,8 @@ class TvActivity : AppCompatActivity() {
 
     private fun showHistory() {
         reset("history"); attachGrid()
-        HistoryStore.list(this).forEach { h -> cards.rows += Card(h.id, h.title, h.cover, "看到第${h.episode}集", { play(h.id, h.title, h.episodes, h.cover, 0) }) }
-        cards.refresh(focus = true); showStatus(if (cards.rows.isEmpty()) "暂无观看记录" else "确认键继续观看")
+        HistoryStore.list(this).forEach { h -> cards.rows += Card(h.id, h.title, h.cover, "看到第${h.episode}集", { showDetail(h.id) }) }
+        cards.refresh(focus = true); showStatus(if (cards.rows.isEmpty()) "暂无观看记录" else "确认键查看剧集")
     }
     private fun showSettings() {
         reset("settings")
@@ -366,6 +366,7 @@ class TvActivity : AppCompatActivity() {
         option(button("清理播放缓存") {
             request({ com.duanju.player.core.VideoCache.clear(applicationContext) }, { bytes -> showStatus("已清理 ${com.duanju.player.core.VideoCache.format(bytes)}") }, { showSettings() })
         })
+        option(button("后台缓存设置") { CacheBackgroundAccess.show(this) })
         option(button("检查更新（v${BuildConfig.VERSION_NAME}）") { AppUpdateUi.check(this) })
         option(text("v${BuildConfig.VERSION_NAME} · 方向键移动，确认键选择，返回键返回", 18))
         options.getChildAt(0)?.requestFocus()
@@ -425,9 +426,9 @@ class TvActivity : AppCompatActivity() {
     }
     private fun choose(title: String, choices: List<String>, action: (Int) -> Unit) {
         if (choices.isEmpty()) return
-        androidx.appcompat.app.AlertDialog.Builder(this).setTitle(title).setItems(choices.toTypedArray()) { _, i -> action(i) }.setNegativeButton("取消", null).show()
+        AppDialog.Builder(this).setTitle(title).setItems(choices.toTypedArray()) { _, i -> action(i) }.setNegativeButton("取消", null).show()
     }
-    private fun showMessage(title: String, message: String) = androidx.appcompat.app.AlertDialog.Builder(this).setTitle(title).setMessage(message).setPositiveButton("确定", null).show()
+    private fun showMessage(title: String, message: String) = AppDialog.Builder(this).setTitle(title).setMessage(message).setPositiveButton("确定", null).show()
     private fun column() = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
     private fun row() = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
     private fun text(value: String, size: Int) = TextView(this).apply { text = value; textSize = size.toFloat(); setTextColor(Color.WHITE); setPadding(dp(8), dp(6), dp(8), dp(6)) }

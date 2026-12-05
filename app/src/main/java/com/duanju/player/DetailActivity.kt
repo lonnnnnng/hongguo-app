@@ -20,11 +20,9 @@ import androidx.media3.common.util.UnstableApi
 import com.duanju.player.core.DirectClient
 import com.duanju.player.core.SeriesAggregator
 import com.duanju.player.core.TaskCancellation
-import com.duanju.player.core.VideoCache
 import com.duanju.player.core.nativeapi.NewApiClient
-import com.duanju.player.playback.EpisodeCacheDownloader
+import com.duanju.player.playback.EpisodeCacheService
 import java.util.concurrent.Executors
-import java.util.concurrent.atomic.AtomicInteger
 
 /** 剧集详情页：封面 + 标签 + 播放按钮 + 简介 + 选集（红果风格）。 */
 class DetailActivity : AppCompatActivity() {
@@ -67,8 +65,6 @@ class DetailActivity : AppCompatActivity() {
     private var relatedSeasons = emptyList<com.duanju.player.core.SeriesAggregator.Season>()
 
     private val executor = Executors.newSingleThreadExecutor()
-    // long: 整季预缓存按用户指定并发八集；该线程池按需创建线程，Activity 退出时统一取消。
-    private val cacheExecutor = Executors.newFixedThreadPool(8) { task -> Thread(task, "episode-cache").apply { isDaemon = true } }
     private val main = Handler(Looper.getMainLooper())
 
     private var seriesId = ""
@@ -83,9 +79,8 @@ class DetailActivity : AppCompatActivity() {
     // long: 上线时间来自网页详情，按季读取；测试可注入以避开真实网络。
     internal var loadSeasonDates: (List<String>, TaskCancellation, (String, String) -> Unit) -> Unit =
         { ids, task, onDate -> NewApiClient.seasonOnlineDates(ids, task, onDate) }
-    internal var cacheEpisode: (String, List<DirectClient.SeriesEpisode>, Int, TaskCancellation) -> Unit =
-        { id, chapters, episode, task -> EpisodeCacheDownloader.download(applicationContext, id, chapters, episode, task) }
-    private var cacheBatchCancellation: TaskCancellation? = null
+    private var cacheObserver: java.io.Closeable? = null
+    internal var startCache: (String, String) -> Unit = { id, title -> EpisodeCacheService.start(this, id, title) }
     private var relatedThread: Thread? = null
     private var relatedCancellation = TaskCancellation()
     private var detailCancellation = TaskCancellation()
@@ -150,7 +145,7 @@ class DetailActivity : AppCompatActivity() {
         }
         playButton.setOnClickListener {
             val first = detail?.list?.firstOrNull { !it.disabled } ?: return@setOnClickListener
-            play(first.index)
+            play(if (resumeHistoryEpisode() != null) 0 else first.index)
         }
         load()
     }
@@ -239,10 +234,8 @@ class DetailActivity : AppCompatActivity() {
         }
 
         renderGroups(data)
-        val first = data.list.firstOrNull { !it.disabled }
-        playButton.isEnabled = first != null
-        playButton.text = if (first != null) "播放第 ${first.index} 集" else "暂无可播放剧集"
-        cacheAllButton.isEnabled = data.list.any { !it.disabled }
+        renderPlayAction()
+        renderCacheState()
     }
 
     /** 每 30 集一组，默认选中包含第 1 集可播放剧集的分组。 */
@@ -418,62 +411,74 @@ class DetailActivity : AppCompatActivity() {
         )
     }
 
-    /** long: 使用正式播放缓存同一文件名；已完成集直接跳过，失败集可再次点击只补缺失项。 */
+    private fun resumeHistoryEpisode(): Int? {
+        if (!intent.getBooleanExtra("fromHistory", false)) return null
+        val entry = HistoryStore.find(this, seriesId) ?: return null
+        return entry.episode.takeIf { episode -> detail?.list?.any { it.index == episode && !it.disabled } == true }
+    }
+
+    private fun renderPlayAction() {
+        val data = detail ?: return
+        val first = data.list.firstOrNull { !it.disabled }
+        val resume = resumeHistoryEpisode()
+        playButton.isEnabled = first != null
+        playButton.text = when {
+            resume != null -> "继续第 $resume 集"
+            first != null -> "播放第 ${first.index} 集"
+            else -> "暂无可播放剧集"
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        renderPlayAction()
+    }
+
     private fun cacheAllEpisodes() {
         val data = detail ?: return
-        if (cacheBatchCancellation != null) return
-        val playable = data.list.filterNot { it.disabled }
-        if (playable.isEmpty()) return
-        val directory = VideoCache.dir(applicationContext)
-        val initiallyCached = playable.count { VideoCache.isComplete(java.io.File(directory, "${data.id}_${it.index}.mp4")) }
-        val pending = playable.filterNot { VideoCache.isComplete(java.io.File(directory, "${data.id}_${it.index}.mp4")) }
-        if (pending.isEmpty()) {
-            cacheAllButton.text = "已缓存 ${playable.size} 集"
+        if (data.list.none { !it.disabled }) return
+        if (EpisodeCacheService.state(data.id)?.active == true) {
+            AppDialog.Builder(this).setTitle("后台缓存中")
+                .setIcon(R.drawable.ic_cache_download)
+                .setMessage("${EpisodeCacheService.state(data.id)?.label}\n离开页面后仍会继续。可在通知栏查看进度或停止缓存任务。")
+                .setNegativeButton("停止全部缓存") { _, _ -> EpisodeCacheService.stop(this) }
+                .setPositiveButton("继续缓存", null).show()
             return
         }
-
-        val cancellation = TaskCancellation()
-        cacheBatchCancellation = cancellation
-        val total = playable.size
-        val finished = AtomicInteger(0)
-        val failed = AtomicInteger(0)
-        cacheAllButton.isEnabled = false
-        cacheAllButton.text = "缓存中 $initiallyCached/$total"
-        pending.forEach { episode ->
-            cacheExecutor.execute {
-                try {
-                    cancellation.check()
-                    cacheEpisode(data.id, data.list, episode.index, cancellation)
-                } catch (error: Exception) {
-                    if (!cancellation.isCancelled) {
-                        failed.incrementAndGet()
-                        android.util.Log.w("EpisodeCache", "第${episode.index}集缓存失败", error)
-                    }
-                } finally {
-                    val completed = finished.incrementAndGet()
-                    main.post {
-                        if (isFinishing || isDestroyed || cacheBatchCancellation !== cancellation) return@post
-                        if (completed == pending.size) {
-                            cacheBatchCancellation = null
-                            cacheAllButton.isEnabled = true
-                            val count = total - failed.get()
-                            cacheAllButton.text = if (failed.get() == 0) "已缓存 $count 集" else "完成 $count/$total"
-                        } else {
-                            cacheAllButton.text = "缓存中 ${initiallyCached + finished.get()}/$total"
-                        }
-                    }
-                }
-            }
+        runCatching { startCache(data.id, data.title) }.onSuccess {
+            cacheAllButton.text = "准备缓存"
+            CacheBackgroundAccess.afterStart(this)
+        }.onFailure {
+            AppDialog.Builder(this).setTitle("暂时无法开始缓存")
+                .setMessage("请回到详情页后重试。${it.message.orEmpty().take(120)}")
+                .setPositiveButton("确定", null).show()
         }
+    }
+
+    private fun renderCacheState() {
+        val data = detail ?: return
+        cacheAllButton.isEnabled = data.list.any { !it.disabled }
+        cacheAllButton.text = EpisodeCacheService.state(data.id)?.label ?: "缓存全集"
+    }
+
+    override fun onStart() {
+        super.onStart()
+        cacheObserver = EpisodeCacheService.observe { state ->
+            if (state.id == seriesId) renderCacheState()
+        }
+        renderCacheState()
+    }
+
+    override fun onStop() {
+        cacheObserver?.close()
+        cacheObserver = null
+        super.onStop()
     }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     override fun onDestroy() {
         super.onDestroy()
-        cacheBatchCancellation?.cancel()
-        cacheBatchCancellation = null
-        cacheExecutor.shutdownNow()
         executor.shutdownNow()
         detailCancellation.cancel()
         relatedCancellation.cancel()

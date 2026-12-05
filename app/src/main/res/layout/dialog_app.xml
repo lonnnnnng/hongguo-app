@@ -1,0 +1,25 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/app_dialog_card" android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:orientation="vertical" android:padding="24dp" android:background="@drawable/bg_app_dialog">
+    <ImageView android:id="@+id/app_dialog_icon" android:layout_width="40dp" android:layout_height="40dp"
+        android:padding="9dp" android:background="@drawable/bg_chip_selected" android:contentDescription="@null" />
+    <TextView android:id="@+id/app_dialog_title" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_marginTop="16dp" android:layout_marginBottom="14dp" android:fontFamily="sans-serif-medium"
+        android:textSize="20sp" android:textColor="@color/app_on_bg" android:accessibilityHeading="true" />
+    <ScrollView android:id="@+id/app_dialog_scroll" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_weight="1" android:fillViewport="false" android:clipToPadding="false">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
+            <TextView android:id="@+id/app_dialog_message" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:textSize="14sp" android:lineSpacingExtra="5dp" android:textColor="@color/app_on_surface_variant" android:visibility="gone" />
+            <ProgressBar android:id="@+id/app_dialog_progress" style="?android:attr/progressBarStyleHorizontal"
+                android:layout_width="match_parent" android:layout_height="4dp" android:layout_marginTop="18dp"
+                android:indeterminate="true" android:visibility="gone" android:indeterminateTint="@color/accent" />
+            <LinearLayout android:id="@+id/app_dialog_choices" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:orientation="vertical" android:visibility="gone" />
+        </LinearLayout>
+    </ScrollView>
+    <com.google.android.flexbox.FlexboxLayout android:id="@+id/app_dialog_actions"
+        android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="20dp"
+        app:flexWrap="wrap" app:justifyContent="flex_end" app:alignItems="stretch" />
+</LinearLayout>

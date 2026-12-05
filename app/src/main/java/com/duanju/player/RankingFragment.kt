@@ -19,7 +19,6 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.duanju.player.core.TaskCancellation
 import com.duanju.player.core.nativeapi.*
@@ -384,7 +383,7 @@ class RankingFragment : Fragment() {
                 .putExtra("title", item.title).putExtra("episodes", item.episodes).putExtra("cover", item.cover.orEmpty()))
         } else {
             // long: 人物没有已验证的详情路由，未上线剧也没有正片；保留榜单信息并提供相关搜索，避免错播。
-            MaterialAlertDialogBuilder(requireContext()).setTitle(item.title)
+            AppDialog.Builder(requireContext()).setTitle(item.title)
                 .setMessage((listOf(item.metric, item.subtitle, item.description) + item.tags +
                     if (item.kind == RankingEntry.Kind.UPCOMING) "该剧暂未上线" else "").filter(String::isNotBlank).joinToString("\n\n"))
                 .setPositiveButton("搜索相关短剧") { _, _ -> openSearch(item.title) }

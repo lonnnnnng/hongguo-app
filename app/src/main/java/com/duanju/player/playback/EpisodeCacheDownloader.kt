@@ -32,8 +32,9 @@ object EpisodeCacheDownloader {
             if (BuildConfig.LIBREMPEG_MEDIA) {
                 LibrempegSession().use { session ->
                     task.onCancel { session.cancel() }.use {
+                        // long: 主动整季缓存独立于播放页预取门禁，锁屏时不能被播放器的后台暂停策略卡住。
                         session.open(media.url, if (media.encrypted) media.spadeA else null,
-                            MediaTrustRoots.snapshot(app).absolutePath, null, true)
+                            MediaTrustRoots.snapshot(app).absolutePath, null, false)
                         session.remux(temporary.absolutePath)
                         task.check()
                         RandomAccessFile(temporary, "rw").use { it.fd.sync() }

@@ -4,7 +4,6 @@ import android.app.Activity
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
-import androidx.appcompat.app.AlertDialog
 import org.json.JSONObject
 import java.io.IOException
 import java.net.HttpURLConnection
@@ -117,10 +116,11 @@ internal object AppUpdateUi {
     }
 
     fun check(activity: Activity) {
-        val loading = AlertDialog.Builder(activity)
+        val loading = AppDialog.Builder(activity).setIcon(R.drawable.ic_refresh)
             .setTitle("检查更新")
             .setMessage("正在读取最新版本…")
             .setCancelable(false)
+            .setProgress(true)
             .show()
         executor.execute {
             val result = runCatching {
@@ -131,7 +131,7 @@ internal object AppUpdateUi {
                 loading.dismiss()
                 result.onSuccess { check ->
                     when (check) {
-                        is ReleaseCheck.Current -> AlertDialog.Builder(activity)
+                        is ReleaseCheck.Current -> AppDialog.Builder(activity).setIcon(R.drawable.ic_refresh)
                             .setTitle("已是最新版本")
                             .setMessage("当前版本 v${check.version}")
                             .setPositiveButton("确定", null)
@@ -139,7 +139,7 @@ internal object AppUpdateUi {
                         is ReleaseCheck.Available -> showAvailable(activity, check.update)
                     }
                 }.onFailure {
-                    AlertDialog.Builder(activity)
+                    AppDialog.Builder(activity).setIcon(R.drawable.ic_refresh)
                         .setTitle("暂时无法检查更新")
                         .setMessage("请检查网络后重试。\n\n${it.message.orEmpty().take(180)}")
                         .setPositiveButton("确定", null)
@@ -154,7 +154,7 @@ internal object AppUpdateUi {
             append("发现新版本 v${update.version}\n适配安装包：${update.apkName}\n\n")
             append(update.notes.ifBlank { "此版本暂无更新说明。" })
         }
-        AlertDialog.Builder(activity)
+        AppDialog.Builder(activity).setIcon(R.drawable.ic_refresh)
             .setTitle("${update.title} 可更新")
             .setMessage(message)
             .setPositiveButton("下载 APK") { _, _ -> open(activity, update.apkUrl) }

@@ -6,7 +6,6 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
 import android.widget.Switch
-import androidx.appcompat.app.AlertDialog
 import androidx.fragment.app.Fragment
 import com.duanju.player.core.VideoCache
 
@@ -42,7 +41,7 @@ class SettingsFragment : Fragment() {
         renderSpeed(speedValue)
         view.findViewById<View>(R.id.row_speed).setOnClickListener {
             val current = speeds.indexOfFirst { it == AppSettings.speed(requireContext()) }.coerceAtLeast(0)
-            AlertDialog.Builder(requireContext())
+            AppDialog.Builder(requireContext())
                 .setTitle("默认播放倍速")
                 .setSingleChoiceItems(speedLabels.toTypedArray(), current) { dialog, which ->
                     AppSettings.setSpeed(requireContext(), speeds[which])
@@ -65,12 +64,21 @@ class SettingsFragment : Fragment() {
         cacheSize = view.findViewById(R.id.cache_size)
         view.findViewById<View>(R.id.row_cache).setOnClickListener { showCacheDialog() }
         refreshCacheSize()
+        view.findViewById<View>(R.id.row_cache_background).setOnClickListener { CacheBackgroundAccess.show(requireActivity()) }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        view?.findViewById<TextView>(R.id.cache_background_value)?.text =
+            if (CacheBackgroundAccess.unrestricted(requireContext())) "已允许后台运行" else "受电池优化限制"
     }
 
     override fun onHiddenChanged(hidden: Boolean) {
         super.onHiddenChanged(hidden)
         if (!hidden) {
             refreshCacheSize()
+            view?.findViewById<TextView>(R.id.cache_background_value)?.text =
+                if (CacheBackgroundAccess.unrestricted(requireContext())) "已允许后台运行" else "受电池优化限制"
         }
     }
 
@@ -89,8 +97,9 @@ class SettingsFragment : Fragment() {
 
     private fun showCacheDialog() {
         val context = context ?: return
-        AlertDialog.Builder(context)
+        AppDialog.Builder(context)
             .setTitle("播放缓存")
+            .setIcon(R.drawable.ic_delete)
             .setMessage("当前占用 ${cacheSize?.text ?: "-"}，包含完整剧集、播放分段和下载中的临时文件。")
             .setPositiveButton("清理缓存") { _, _ -> clearCache() }
             .setNegativeButton("取消", null)
@@ -128,7 +137,7 @@ class SettingsFragment : Fragment() {
     private fun pickTheme() {
         val context = context ?: return
         val current = AppSettings.themeMode(context)
-        AlertDialog.Builder(context)
+        AppDialog.Builder(context)
             .setTitle("主题模式")
             .setSingleChoiceItems(themeLabels.toTypedArray(), current) { dialog, which ->
                 dialog.dismiss()

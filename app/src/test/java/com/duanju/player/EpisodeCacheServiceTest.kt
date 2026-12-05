@@ -1,0 +1,162 @@
+package com.duanju.player
+
+import android.app.NotificationManager
+import android.content.Intent
+import android.os.Looper
+import com.duanju.player.core.DirectClient
+import com.duanju.player.core.VideoCache
+import com.duanju.player.playback.CacheProgress
+import com.duanju.player.playback.EpisodeCacheService
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.LooperMode
+import org.robolectric.shadows.ShadowPowerManager
+import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [28, 34])
+@LooperMode(LooperMode.Mode.PAUSED)
+class EpisodeCacheServiceTest {
+    private fun detail(id: String, count: Int) = DirectClient.SeriesDetail(id, "缓存测试", null, count, 0, 1, "", emptyList(), "",
+        (1..count).map { DirectClient.SeriesEpisode(it, "v$it", 60, false) })
+    private fun start(service: EpisodeCacheService, id: String) = service.onStartCommand(
+        Intent(service, EpisodeCacheService::class.java).putExtra("dramaId", id).putExtra("title", "缓存测试"), 0, 1)
+    private fun await(check: () -> Boolean) {
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(6)
+        while (!check() && System.nanoTime() < deadline) {
+            shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(10)
+        }
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(check())
+    }
+
+    @Test fun eightWorkersSkipCompletedDeduplicateQueueAndReleaseForegroundResources() {
+        val host = Robolectric.buildService(EpisodeCacheService::class.java).create()
+        val service = host.get()
+        val id = "service-eight"
+        val gate = CountDownLatch(1)
+        val started = CountDownLatch(8)
+        val active = AtomicInteger()
+        val peak = AtomicInteger()
+        val calls = AtomicInteger()
+        val directory = VideoCache.dir(service)
+        File(directory, "${id}_1.mp4").writeText("already cached")
+        service.loadDetail = { _, _ -> detail(id, 10) }
+        service.download = { series, _, episode, task ->
+            calls.incrementAndGet()
+            val concurrent = active.incrementAndGet()
+            peak.updateAndGet { maxOf(it, concurrent) }
+            started.countDown()
+            try {
+                check(gate.await(5, TimeUnit.SECONDS))
+                task.check()
+                File(directory, "${series}_$episode.mp4").writeText("complete")
+            } finally { active.decrementAndGet() }
+        }
+        try {
+            start(service, id)
+            assertTrue(started.await(3, TimeUnit.SECONDS))
+            val lock = ShadowPowerManager.getLatestWakeLock()
+            assertTrue(lock.isHeld)
+            assertTrue(shadowOf(service).isForegroundStopped.not())
+            start(service, id)
+            assertEquals(8, calls.get())
+            // long: 没有 Activity、保持灭屏也继续执行；完成后必须释放唤醒锁与前台通知。
+            shadowOf(service.getSystemService(android.os.PowerManager::class.java)).setIsInteractive(false)
+            gate.countDown()
+            await { EpisodeCacheService.state(id)?.phase == CacheProgress.Phase.DONE }
+            assertEquals(8, peak.get())
+            assertEquals(9, calls.get())
+            assertEquals(10, EpisodeCacheService.state(id)?.cached)
+            assertFalse(lock.isHeld)
+            assertTrue(shadowOf(service).isStoppedBySelf)
+            assertEquals("[]", service.getSharedPreferences("episode-cache-queue", 0).getString("queue", null))
+        } finally { gate.countDown(); host.destroy(); directory.listFiles()?.filter { it.name.startsWith(id) }?.forEach { it.delete() } }
+    }
+
+    @Test fun stopNotificationCancelsInFlightAndClearsSavedQueue() {
+        val host = Robolectric.buildService(EpisodeCacheService::class.java).create()
+        val service = host.get()
+        val id = "service-stop"
+        val started = CountDownLatch(1)
+        val cancelled = CountDownLatch(1)
+        val gate = CountDownLatch(1)
+        service.loadDetail = { _, _ -> detail(id, 1) }
+        service.download = { _, _, _, task ->
+            task.onCancel { cancelled.countDown(); gate.countDown() }.use {
+                started.countDown(); gate.await(5, TimeUnit.SECONDS); task.check()
+            }
+        }
+        try {
+            start(service, id)
+            assertTrue(started.await(3, TimeUnit.SECONDS))
+            val lock = ShadowPowerManager.getLatestWakeLock()
+            val notification = shadowOf(service.getSystemService(NotificationManager::class.java)).getNotification(1201)
+            val stopIntent = shadowOf(notification.actions.single().actionIntent).savedIntent
+            service.onStartCommand(stopIntent, 0, 2)
+            assertTrue(cancelled.await(2, TimeUnit.SECONDS))
+            assertFalse(lock.isHeld)
+            assertEquals(CacheProgress.Phase.CANCELLED, EpisodeCacheService.state(id)?.phase)
+            assertEquals("[]", service.getSharedPreferences("episode-cache-queue", 0).getString("queue", null))
+        } finally { gate.countDown(); host.destroy() }
+    }
+
+    @Test fun failedEpisodesAreNotCountedAsCachedAndRetryOnlyDownloadsMissingFiles() {
+        val host = Robolectric.buildService(EpisodeCacheService::class.java).create()
+        val service = host.get()
+        val id = "service-retry"
+        val directory = VideoCache.dir(service)
+        val calls = java.util.concurrent.CopyOnWriteArrayList<Int>()
+        service.loadDetail = { _, _ -> detail(id, 2) }
+        service.download = { _, _, episode, _ ->
+            if (episode == 2) throw java.io.IOException("fixture network failure")
+            File(directory, "${id}_$episode.mp4").writeText("complete")
+        }
+        try {
+            start(service, id)
+            await { EpisodeCacheService.state(id)?.phase == CacheProgress.Phase.FAILED }
+            assertEquals(1, EpisodeCacheService.state(id)?.cached)
+            assertEquals(1, EpisodeCacheService.state(id)?.failed)
+            service.download = { _, _, episode, _ -> calls.add(episode); File(directory, "${id}_$episode.mp4").writeText("complete") }
+            start(service, id)
+            await { EpisodeCacheService.state(id)?.phase == CacheProgress.Phase.DONE }
+            assertEquals(listOf(2), calls)
+        } finally { host.destroy(); directory.listFiles()?.filter { it.name.startsWith(id) }?.forEach { it.delete() } }
+    }
+
+    @Test fun interruptedServiceRestoresQueueAndOnlyRetriesMissingEpisodes() {
+        val id = "service-restore"
+        val first = Robolectric.buildService(EpisodeCacheService::class.java).create()
+        val gate = CountDownLatch(1)
+        val started = CountDownLatch(1)
+        first.get().loadDetail = { _, _ -> detail(id, 2) }
+        first.get().download = { _, _, _, task ->
+            task.onCancel { gate.countDown() }.use { started.countDown(); gate.await(5, TimeUnit.SECONDS); task.check() }
+        }
+        start(first.get(), id)
+        assertTrue(started.await(3, TimeUnit.SECONDS))
+        first.destroy()
+        val second = Robolectric.buildService(EpisodeCacheService::class.java).create()
+        val service = second.get()
+        val directory = VideoCache.dir(service)
+        File(directory, "${id}_1.mp4").writeText("already finished")
+        val calls = java.util.concurrent.CopyOnWriteArrayList<Int>()
+        service.loadDetail = { _, _ -> detail(id, 2) }
+        service.download = { _, _, episode, _ -> calls.add(episode); File(directory, "${id}_$episode.mp4").writeText("complete") }
+        try {
+            service.onStartCommand(null, 0, 2)
+            await { EpisodeCacheService.state(id)?.phase == CacheProgress.Phase.DONE }
+            assertEquals(listOf(2), calls)
+            assertFalse(ShadowPowerManager.getLatestWakeLock().isHeld)
+        } finally { second.destroy(); directory.listFiles()?.filter { it.name.startsWith(id) }?.forEach { it.delete() } }
+    }
+}

@@ -32,57 +32,48 @@ import java.util.concurrent.TimeUnit
 @Config(sdk = [28])
 @LooperMode(LooperMode.Mode.PAUSED)
 class AsyncPageRegressionTest {
-    @Test fun detailCachesAllUncachedPlayableEpisodesWithEightWorkers() {
-        val seriesId = "cache-batch-fixture"
+    @Test fun detailStartsIndependentCacheServiceAndReleasesOnlyItsObserverOnExit() {
+        val id = "detail-service-fixture"
         val intent = Intent(RuntimeEnvironment.getApplication(), DetailActivity::class.java)
-            .putExtra("dramaId", seriesId).putExtra("title", "缓存测试")
+            .putExtra("dramaId", id).putExtra("title", "缓存测试")
         val controller = Robolectric.buildActivity(DetailActivity::class.java, intent)
         val activity = controller.get()
-        val episodes = (1..10).map { DirectClient.SeriesEpisode(it, "vid-$it", 60, false) }
-        activity.loadDetail = { DirectClient.SeriesDetail(seriesId, "缓存测试", null, 10, 0, 1, "", emptyList(), "", episodes) }
+        activity.loadDetail = { DirectClient.SeriesDetail(id, "缓存测试", null, 1, 0, 1, "", emptyList(), "",
+            listOf(DirectClient.SeriesEpisode(1, "v1", 60, false))) }
         activity.loadSeasons = { emptyList() }
         activity.loadSeasonDates = { _, _, _ -> }
-        val alreadyCached = java.io.File(VideoCache.dir(activity), "${seriesId}_1.mp4").apply { writeText("complete") }
-        val active = AtomicInteger(0)
-        val peak = AtomicInteger(0)
-        val calls = AtomicInteger(0)
-        val firstWorkers = CountDownLatch(8)
-        val finishWorkers = CountDownLatch(1)
-        val allDone = CountDownLatch(9)
-        activity.cacheEpisode = { _, _, _, cancellation ->
-            cancellation.check()
-            calls.incrementAndGet()
-            val concurrent = active.incrementAndGet()
-            peak.updateAndGet { maxOf(it, concurrent) }
-            firstWorkers.countDown()
-            try { check(finishWorkers.await(3, TimeUnit.SECONDS)) }
-            finally { active.decrementAndGet(); allDone.countDown() }
-        }
+        controller.setup()
+        finishQueuedWork(activity)
+        activity.findViewById<View>(R.id.detail_cache_all).performClick()
+        val service = shadowOf(RuntimeEnvironment.getApplication() as android.app.Application).nextStartedService
+        assertEquals(com.duanju.player.playback.EpisodeCacheService::class.java.name, service.component!!.className)
+        assertEquals(id, service.getStringExtra("dramaId"))
+        controller.pause().stop().destroy()
+        assertNull(shadowOf(RuntimeEnvironment.getApplication() as android.app.Application).nextStoppedService)
+    }
+
+    @Test fun historyDetailsResumeSavedEpisodeOnlyAfterExplicitPlay() {
+        val id = "history-detail"
+        val app = RuntimeEnvironment.getApplication()
+        HistoryStore.upsert(app, HistoryEntry(id, "续播测试", 3, 2, 12000, 1))
+        val controller = Robolectric.buildActivity(DetailActivity::class.java,
+            Intent(app, DetailActivity::class.java).putExtra("dramaId", id).putExtra("fromHistory", true))
+        val activity = controller.get()
+        activity.loadDetail = { DirectClient.SeriesDetail(id, "续播测试", null, 3, 0, 1, "", emptyList(), "",
+            (1..3).map { DirectClient.SeriesEpisode(it, "v$it", 60, false) }) }
+        activity.loadSeasons = { emptyList() }
+        activity.loadSeasonDates = { _, _, _ -> }
         try {
-            controller.setup()
-            finishQueuedWork(activity)
-            val button = activity.findViewById<android.widget.Button>(R.id.detail_cache_all)
-            assertTrue(button.isEnabled)
+            controller.setup(); finishQueuedWork(activity)
+            assertNull(shadowOf(activity).nextStartedActivity)
+            val button = activity.findViewById<android.widget.Button>(R.id.detail_play)
+            assertEquals("继续第 2 集", button.text.toString())
             button.performClick()
-            assertTrue("all eight workers should start", firstWorkers.await(2, TimeUnit.SECONDS))
-            assertFalse(button.isEnabled)
-            button.performClick()
-            assertEquals("the first eight workers should be active before the ninth task starts", 8, calls.get())
-            finishWorkers.countDown()
-            assertTrue(allDone.await(2, TimeUnit.SECONDS))
-            val cacheExecutor = DetailActivity::class.java.getDeclaredField("cacheExecutor")
-                .apply { isAccessible = true }.get(activity) as ExecutorService
-            cacheExecutor.submit {}.get(2, TimeUnit.SECONDS)
-            shadowOf(Looper.getMainLooper()).idle()
-            assertEquals(8, peak.get())
-            assertEquals(9, calls.get())
-            assertTrue(button.isEnabled)
-            assertEquals("已缓存 10 集", button.text.toString())
-        } finally {
-            finishWorkers.countDown()
-            controller.pause().stop().destroy()
-            alreadyCached.delete()
-        }
+            val launch = shadowOf(activity).nextStartedActivity
+            assertEquals(PlayerActivity::class.java.name, launch.component!!.className)
+            assertEquals(0, launch.getIntExtra("startEpisode", -1))
+            assertEquals(12000L, HistoryStore.find(activity, id)?.positionMs)
+        } finally { controller.pause().stop().destroy(); HistoryStore.remove(app, id) }
     }
 
     @Test fun recreationRestoresSubmittedQueryAndResultsInsteadOfHistory() {

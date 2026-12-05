@@ -162,6 +162,24 @@ class TvRegressionTest {
         } finally { host.pause().stop().destroy() }
     }
 
+    @Test fun televisionHistoryOpensDetailsBeforeStartingPlayback() {
+        val host = television()
+        try {
+            HistoryStore.upsert(host.get(), HistoryEntry("1", "电视示例", 2, 2, 15000, 1))
+            host.setup(); finish(host.get()); click(host.get(), "观看历史")
+            val list = views(host.get().window.decorView).filterIsInstance<androidx.recyclerview.widget.RecyclerView>().first()
+            @Suppress("UNCHECKED_CAST")
+            val adapter = list.adapter as androidx.recyclerview.widget.RecyclerView.Adapter<androidx.recyclerview.widget.RecyclerView.ViewHolder>
+            val holder = adapter.onCreateViewHolder(list, 0)
+            adapter.onBindViewHolder(holder, 0)
+            holder.itemView.performClick(); finish(host.get())
+            assertEquals("detail", field(host.get(), "screen"))
+            assertNull(shadowOf(host.get()).nextStartedActivity)
+            click(host.get(), "继续观看")
+            assertEquals(PlayerActivity::class.java.name, shadowOf(host.get()).nextStartedActivity.component!!.className)
+        } finally { HistoryStore.remove(host.get(), "1"); host.pause().stop().destroy() }
+    }
+
     @Test fun emptyHistoryFeedbackRemainsVisible() {
         val host = television()
         try {
