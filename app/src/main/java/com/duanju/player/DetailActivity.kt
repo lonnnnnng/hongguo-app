@@ -211,6 +211,9 @@ class DetailActivity : AppCompatActivity() {
             when (data.status) { 1 -> add("完结"); 0 -> add("连载中") }
         }.distinct().joinToString(" · ")
         InfoBadges.render(stats, data.stats)
+        // long: 统计徽标紧跟热度；重绘时复用热度控件，不把它丢失或重复追加。
+        stats.addView(heat, 0)
+        if (heat.visibility == View.VISIBLE) stats.visibility = View.VISIBLE
 
         val introText = data.intro.trim()
         introExpanded = false

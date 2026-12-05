@@ -67,15 +67,25 @@
                             android:textColor="?android:attr/textColorPrimary"
                             android:textSize="17sp" />
 
-                        <TextView
-                            android:id="@+id/detail_heat"
+                        <!-- long: 热度与收藏同属统计行，宽度不足时自然换行，始终位于集数信息之前。 -->
+                        <com.google.android.flexbox.FlexboxLayout
+                            android:id="@+id/detail_stats"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="8dp"
-                            android:drawablePadding="4dp"
-                            android:textColor="@color/home_card_score"
-                            android:textSize="13sp"
-                            android:visibility="gone" />
+                            app:alignItems="center"
+                            app:flexWrap="wrap">
+                            <TextView
+                                android:id="@+id/detail_heat"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginEnd="8dp"
+                                android:layout_marginBottom="4dp"
+                                android:drawablePadding="4dp"
+                                android:textColor="@color/home_card_score"
+                                android:textSize="13sp"
+                                android:visibility="gone" />
+                        </com.google.android.flexbox.FlexboxLayout>
 
                         <TextView
                             android:id="@+id/detail_meta"
@@ -85,34 +95,25 @@
                             android:textColor="@color/app_on_surface_variant"
                             android:textSize="11sp" />
 
-                        <com.google.android.flexbox.FlexboxLayout
-                            android:id="@+id/detail_stats"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="5dp"
-                            app:flexWrap="wrap" />
-
                         <LinearLayout
                             android:layout_width="match_parent"
-                            android:layout_height="48dp"
+                            android:layout_height="wrap_content"
                             android:layout_marginTop="8dp"
-                            android:orientation="horizontal">
+                            android:orientation="vertical">
 
-                            <!-- long: 两个操作均匀占位，窄屏上保留播放入口与整季缓存入口。 -->
+                            <!-- long: 播放与缓存各占一行，文案可换行并撑高，避免窄屏或大字号截断。 -->
                             <com.google.android.material.button.MaterialButton
                                 android:id="@+id/detail_play"
-                                android:layout_width="0dp"
-                                android:layout_height="48dp"
-                                android:layout_weight="1"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
                                 android:minHeight="48dp"
                                 android:insetTop="7dp"
                                 android:insetBottom="7dp"
                                 android:minWidth="0dp"
                                 android:paddingHorizontal="6dp"
-                                android:paddingVertical="0dp"
+                                android:paddingVertical="8dp"
                                 android:includeFontPadding="false"
-                                android:maxLines="1"
-                                android:ellipsize="end"
+                                android:singleLine="false"
                                 android:letterSpacing="0"
                                 android:stateListAnimator="@null"
                                 android:text="播放第 1 集"
@@ -126,19 +127,16 @@
 
                             <com.google.android.material.button.MaterialButton
                                 android:id="@+id/detail_cache_all"
-                                android:layout_width="0dp"
-                                android:layout_height="48dp"
-                                android:layout_marginStart="6dp"
-                                android:layout_weight="1"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
                                 android:minHeight="48dp"
                                 android:insetTop="7dp"
                                 android:insetBottom="7dp"
                                 android:minWidth="0dp"
                                 android:paddingHorizontal="6dp"
-                                android:paddingVertical="0dp"
+                                android:paddingVertical="8dp"
                                 android:includeFontPadding="false"
-                                android:maxLines="1"
-                                android:ellipsize="end"
+                                android:singleLine="false"
                                 android:letterSpacing="0"
                                 android:stateListAnimator="@null"
                                 android:text="缓存全集"
