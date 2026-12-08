@@ -368,6 +368,7 @@ class TvActivity : AppCompatActivity() {
         })
         option(button("缓存管理") { CacheActivity.open(this) })
         option(button("最大下载线程数：${AppSettings.downloadThreads(this)}") { DownloadSettingsUi.show(this) { showSettings() } })
+        option(button("失败自动重试次数：${DownloadSettingsUi.retrySummary(this)}") { DownloadSettingsUi.showRetries(this) { showSettings() } })
         option(button("后台缓存设置") { CacheBackgroundAccess.show(this) })
         option(button("检查更新（v${BuildConfig.VERSION_NAME}）") { AppUpdateUi.check(this) })
         option(text("v${BuildConfig.VERSION_NAME} · 方向键移动，确认键选择，返回键返回", 18))

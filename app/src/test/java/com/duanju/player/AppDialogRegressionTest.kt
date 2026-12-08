@@ -66,6 +66,20 @@ class AppDialogRegressionTest {
             threads.findViewById<LinearLayout>(R.id.app_dialog_choices).getChildAt(2).performClick()
             assertEquals(4, AppSettings.downloadThreads(activity))
             assertEquals("4 线程", activity.findViewById<TextView>(R.id.download_threads_value).text.toString())
+            assertEquals("3 次", activity.findViewById<TextView>(R.id.cache_retries_value).text.toString())
+            activity.findViewById<View>(R.id.row_cache_retries).performClick()
+            val retries=ShadowDialog.getLatestDialog()
+            screenshot(retries,"cache-retries-light")
+            retries.findViewById<LinearLayout>(R.id.app_dialog_choices).getChildAt(0).performClick()
+            assertEquals(0,AppSettings.cacheRetryCount(activity))
+            assertEquals("关闭",activity.findViewById<TextView>(R.id.cache_retries_value).text.toString())
+            activity.findViewById<View>(R.id.row_cache_retries).performClick()
+            ShadowDialog.getLatestDialog().findViewById<View>(android.R.id.button2).performClick()
+            assertEquals(0,AppSettings.cacheRetryCount(activity))
+            activity.findViewById<View>(R.id.row_cache_retries).performClick()
+            ShadowDialog.getLatestDialog().findViewById<LinearLayout>(R.id.app_dialog_choices).getChildAt(4).performClick()
+            assertEquals(5,AppSettings.cacheRetryCount(activity))
+            assertEquals("5 次",activity.findViewById<TextView>(R.id.cache_retries_value).text.toString())
         } finally { ShadowDialog.getLatestDialog()?.dismiss(); host.pause().stop().destroy() }
     }
 

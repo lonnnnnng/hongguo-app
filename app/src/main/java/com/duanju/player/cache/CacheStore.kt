@@ -16,7 +16,7 @@ internal enum class CacheState(val label: String) {
 internal data class CacheEpisode(
     val series: String, val number: Int, val video: String, val state: CacheState,
     val manual: Boolean, val bytes: Long, val total: Long, val size: Long, val quality: Int,
-    val speed: Long, val error: String
+    val speed: Long, val error: String, val retryCount: Int = 0, val retryAt: Long = 0
 ) {
     val key get() = "${series}_$number"
     val running get() = state in listOf(CacheState.PREPARING, CacheState.DOWNLOADING, CacheState.FINALIZING)
@@ -36,6 +36,7 @@ internal data class CacheSeries(
         episodes.any { it.state == CacheState.DELETING } -> "正在删除"
         catalog == "loading" -> "读取剧集目录"
         episodes.any { it.running } -> "缓存中"
+        episodes.any { it.state == CacheState.QUEUED && it.retryAt > 0 } -> "等待自动重试"
         catalog == "queued" || episodes.any { it.state == CacheState.QUEUED } -> "等待缓存"
         catalog == "paused" || episodes.any { it.state == CacheState.PAUSED } -> "已暂停"
         catalog == "failed" || episodes.any { it.state == CacheState.FAILED } -> "部分失败"
@@ -45,13 +46,19 @@ internal data class CacheSeries(
 internal data class CacheSnapshot(val series: List<CacheSeries>, val used: Long, val available: Long)
 
 /** long: 任务状态与剧集信息持久化；磁盘成品为完成状态的最终依据，离线也能管理旧缓存。 */
-internal class CacheStore private constructor(context: Context) : SQLiteOpenHelper(context, "cache-manager.db", null, 1) {
+internal class CacheStore private constructor(context: Context) : SQLiteOpenHelper(context, "cache-manager.db", null, 2) {
     private val app = context.applicationContext
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE series (id TEXT PRIMARY KEY, title TEXT NOT NULL, cover TEXT NOT NULL DEFAULT '', count INTEGER NOT NULL DEFAULT 0, catalog TEXT NOT NULL DEFAULT 'ready', error TEXT NOT NULL DEFAULT '', created INTEGER NOT NULL)")
-        db.execSQL("CREATE TABLE episode (series TEXT NOT NULL, number INTEGER NOT NULL, video TEXT NOT NULL DEFAULT '', state TEXT NOT NULL, manual INTEGER NOT NULL DEFAULT 0, bytes INTEGER NOT NULL DEFAULT 0, total INTEGER NOT NULL DEFAULT 0, size INTEGER NOT NULL DEFAULT 0, quality INTEGER NOT NULL DEFAULT 0, speed INTEGER NOT NULL DEFAULT 0, error TEXT NOT NULL DEFAULT '', PRIMARY KEY(series,number))")
+        db.execSQL("CREATE TABLE episode (series TEXT NOT NULL, number INTEGER NOT NULL, video TEXT NOT NULL DEFAULT '', state TEXT NOT NULL, manual INTEGER NOT NULL DEFAULT 0, bytes INTEGER NOT NULL DEFAULT 0, total INTEGER NOT NULL DEFAULT 0, size INTEGER NOT NULL DEFAULT 0, quality INTEGER NOT NULL DEFAULT 0, speed INTEGER NOT NULL DEFAULT 0, error TEXT NOT NULL DEFAULT '', retry_count INTEGER NOT NULL DEFAULT 0, retry_at INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(series,number))")
     }
-    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        if (oldVersion < 2) {
+            // long: 原队列和缓存记录原地升级，保留暂停状态及分段进度。
+            db.execSQL("ALTER TABLE episode ADD COLUMN retry_count INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("ALTER TABLE episode ADD COLUMN retry_at INTEGER NOT NULL DEFAULT 0")
+        }
+    }
     @Synchronized fun remember(id: String, title: String, cover: String = "", count: Int = 0) {
         require(validId(id))
         writableDatabase.execSQL("INSERT OR IGNORE INTO series(id,title,cover,count,created) VALUES(?,?,?,?,?)", arrayOf(id, title.ifBlank { "剧集 $id" }, cover, count, System.currentTimeMillis()))
@@ -75,7 +82,7 @@ internal class CacheStore private constructor(context: Context) : SQLiteOpenHelp
             remember(detail.id, detail.title, detail.cover.orEmpty(), detail.episodes)
             detail.list.filterNot { it.disabled }.distinctBy { it.index }.forEach { ep ->
                 db.execSQL("INSERT OR IGNORE INTO episode(series,number,video,state,manual) VALUES(?,?,?,'QUEUED',1)", arrayOf(detail.id, ep.index, ep.vid))
-                db.execSQL("UPDATE episode SET video=?,manual=1,state=CASE WHEN state IN ('DONE','DELETING','PREPARING','DOWNLOADING','FINALIZING') THEN state ELSE 'QUEUED' END,error='' WHERE series=? AND number=?", arrayOf(ep.vid, detail.id, ep.index))
+                db.execSQL("UPDATE episode SET video=?,manual=1,retry_count=CASE WHEN state IN ('FAILED','PAUSED') THEN 0 ELSE retry_count END,retry_at=CASE WHEN state IN ('FAILED','PAUSED') THEN 0 ELSE retry_at END,state=CASE WHEN state IN ('DONE','DELETING','PREPARING','DOWNLOADING','FINALIZING') THEN state ELSE 'QUEUED' END,error='' WHERE series=? AND number=?", arrayOf(ep.vid, detail.id, ep.index))
             }
             catalog(detail.id, if (detail.list.any { !it.disabled }) "ready" else "failed", if (detail.list.any { !it.disabled }) "" else "暂无可缓存分集")
             db.setTransactionSuccessful()
@@ -88,7 +95,7 @@ internal class CacheStore private constructor(context: Context) : SQLiteOpenHelp
             fun s(name: String) = c.getString(c.getColumnIndexOrThrow(name))
             fun n(name: String) = c.getLong(c.getColumnIndexOrThrow(name))
             add(CacheEpisode(s("series"), n("number").toInt(), s("video"), CacheState.valueOf(s("state")), n("manual") != 0L,
-                n("bytes"), n("total"), n("size"), n("quality").toInt(), n("speed"), s("error")))
+                n("bytes"), n("total"), n("size"), n("quality").toInt(), n("speed"), s("error"), n("retry_count").toInt(), n("retry_at")))
         }
     } }
     @Synchronized fun series(): List<CacheSeries> {
@@ -101,7 +108,18 @@ internal class CacheStore private constructor(context: Context) : SQLiteOpenHelp
         } }
     }
     @Synchronized fun state(id: String, number: Int, state: CacheState, error: String = "") {
-        writableDatabase.execSQL("UPDATE episode SET state=?,error=?,speed=0 WHERE series=? AND number=?", arrayOf(state.name, error, id, number))
+        writableDatabase.execSQL("UPDATE episode SET state=?,error=?,speed=0,retry_at=0,retry_count=CASE WHEN ?='DONE' THEN 0 ELSE retry_count END WHERE series=? AND number=?", arrayOf(state.name, error, state.name, id, number))
+    }
+    @Synchronized fun fail(id: String, number: Int, retryLimit: Int, now: Long, delayMillis: Long) {
+        val ep = episodes(id).firstOrNull { it.number == number } ?: return
+        if (!ep.manual || !ep.running) return
+        if (ep.retryCount >= retryLimit) {
+            state(id, number, CacheState.FAILED, if (ep.retryCount == 0) "下载失败，请重试" else "第 $number 集已重试 ${ep.retryCount} 次，仍失败，可手动重试")
+        } else {
+            // long: 先持久化次数与到期时间，再让调度器补试；重建服务不能刷新重试预算。
+            writableDatabase.execSQL("UPDATE episode SET state='QUEUED',retry_count=?,retry_at=?,speed=0,error=? WHERE series=? AND number=?",
+                arrayOf(ep.retryCount + 1, now + delayMillis, "第 $number 集等待自动重试（${ep.retryCount + 1}/$retryLimit）", id, number))
+        }
     }
     @Synchronized fun progress(id: String, number: Int, progress: TransferProgress) {
         writableDatabase.execSQL("UPDATE episode SET state=?,bytes=?,total=?,speed=?,quality=? WHERE series=? AND number=? AND state IN ('PREPARING','DOWNLOADING','FINALIZING')",
@@ -119,7 +137,11 @@ internal class CacheStore private constructor(context: Context) : SQLiteOpenHelp
         if (numbers == null) series().filter { (id == null || it.id == id) && it.catalog in (if (failedOnly) listOf("failed") else listOf("paused","failed")) }
             .forEach { catalog(it.id,"queued") }
         selected(id, numbers).filter { it.manual && it.state in (if(failedOnly) listOf(CacheState.FAILED) else listOf(CacheState.FAILED, CacheState.PAUSED)) }
-            .forEach { state(it.series, it.number, CacheState.QUEUED) }
+            .forEach {
+                // long: 手动重试已失败分集开启新一轮预算；暂停再继续仍保留已有次数。
+                if (it.state == CacheState.FAILED) writableDatabase.execSQL("UPDATE episode SET retry_count=0 WHERE series=? AND number=?", arrayOf(it.series, it.number))
+                state(it.series, it.number, CacheState.QUEUED)
+            }
     }
     @Synchronized fun selected(id: String?, numbers: Set<Int>?) = episodes(id).filter { numbers == null || it.number in numbers }
     @Synchronized fun markDelete(id: String, numbers: Set<Int>?) = transaction {
@@ -154,7 +176,7 @@ internal class CacheStore private constructor(context: Context) : SQLiteOpenHelp
             remember(id,h?.title.orEmpty(),h?.cover.orEmpty(),h?.episodes ?: 0)
             val meta=CacheMeta.get(app,file)
             writableDatabase.execSQL("INSERT OR IGNORE INTO episode(series,number,state) VALUES(?,?,'DONE')",arrayOf(id,episode))
-            writableDatabase.execSQL("UPDATE episode SET state='DONE',size=?,bytes=?,total=?,quality=?,speed=0,error='' WHERE series=? AND number=? AND state!='DELETING'",arrayOf(file.length(),file.length(),file.length(),meta?.first ?: 0,id,episode))
+            writableDatabase.execSQL("UPDATE episode SET state='DONE',size=?,bytes=?,total=?,quality=?,speed=0,error='',retry_count=0,retry_at=0 WHERE series=? AND number=? AND state!='DELETING'",arrayOf(file.length(),file.length(),file.length(),meta?.first ?: 0,id,episode))
         }
         episodes().filter { it.state==CacheState.DONE && !VideoCache.isComplete(file(it.series,it.number)) }.forEach {
             if (it.manual) state(it.series,it.number,CacheState.PAUSED,"缓存文件已被清理") else remove(it.series,it.number)

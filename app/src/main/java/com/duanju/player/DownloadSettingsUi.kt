@@ -14,4 +14,18 @@ internal object DownloadSettingsUi {
                 changed()
             }.setNegativeButton("取消",null).show()
     }
+
+    fun retrySummary(activity: android.content.Context): String =
+        AppSettings.cacheRetryCount(activity).let { if (it == 0) "关闭" else "$it 次" }
+
+    fun showRetries(activity:Activity,changed:()->Unit={}) {
+        val options=AppSettings.cacheRetryOptions
+        AppDialog.Builder(activity).setTitle("失败自动重试次数").setIcon(R.drawable.ic_cache_download)
+            .setMessage("每集首次缓存失败后，最多再自动尝试的次数。默认 3 次，0 次为关闭；重试之间会短暂等待，已缓存成功的分集不会重复下载。超过次数后仍可手动重试。")
+            .setSingleChoiceItems(options.map { if(it==0) "0 次（关闭）" else "$it 次"+if(it==3) "（默认）" else "" }.toTypedArray(),options.indexOf(AppSettings.cacheRetryCount(activity))) {_,which->
+                AppSettings.setCacheRetryCount(activity,options[which])
+                if(EpisodeCacheService.running) EpisodeCacheService.command(activity,EpisodeCacheService.RETRY_LIMIT)
+                changed()
+            }.setNegativeButton("取消",null).show()
+    }
 }

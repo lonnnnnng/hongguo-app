@@ -158,6 +158,11 @@ class TvRegressionTest {
             host.setup(); finish(host.get()); click(host.get(), "设置")
             val labels = views(host.get().window.decorView).filterIsInstance<TextView>().map { it.text.toString() }
             assertTrue(labels.any { it.startsWith("自动连播") })
+            assertTrue(labels.contains("失败自动重试次数：3 次"))
+            click(host.get(),"失败自动重试次数：3 次")
+            org.robolectric.shadows.ShadowDialog.getLatestDialog().findViewById<android.widget.LinearLayout>(R.id.app_dialog_choices).getChildAt(1).performClick()
+            assertEquals(1,AppSettings.cacheRetryCount(host.get()))
+            assertTrue(views(host.get().window.decorView).filterIsInstance<TextView>().any {it.text.toString()=="失败自动重试次数：1 次"})
             assertFalse(labels.any { it.contains("手机界面") || it.contains("电视 / 投影仪界面") })
         } finally { host.pause().stop().destroy() }
     }

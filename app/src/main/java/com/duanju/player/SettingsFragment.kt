@@ -85,6 +85,7 @@ class SettingsFragment : Fragment() {
         cacheSize = view.findViewById(R.id.cache_size)
         view.findViewById<View>(R.id.row_cache).setOnClickListener { (activity as? MainActivity)?.showCache() ?: CacheActivity.open(requireContext()) }
         view.findViewById<View>(R.id.row_download_threads).setOnClickListener { DownloadSettingsUi.show(requireActivity()) { renderDownloadThreads() } }
+        view.findViewById<View>(R.id.row_cache_retries).setOnClickListener { DownloadSettingsUi.showRetries(requireActivity()) { renderDownloadThreads() } }
         renderDownloadThreads()
         refreshCacheSize()
         view.findViewById<View>(R.id.row_cache_background).setOnClickListener { CacheBackgroundAccess.show(requireActivity()) }
@@ -122,6 +123,7 @@ class SettingsFragment : Fragment() {
 
     private fun renderDownloadThreads() {
         view?.findViewById<TextView>(R.id.download_threads_value)?.text = "${AppSettings.downloadThreads(requireContext())} 线程"
+        view?.findViewById<TextView>(R.id.cache_retries_value)?.text = DownloadSettingsUi.retrySummary(requireContext())
     }
 
     private fun renderSpeed(target: TextView) {

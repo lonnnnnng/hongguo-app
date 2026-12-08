@@ -21,6 +21,10 @@ object AppSettings {
     fun downloadThreads(context: Context): Int = prefs(context).getInt("download_threads", 8).coerceIn(1, 16)
     fun setDownloadThreads(context: Context, value: Int) = prefs(context).edit().putInt("download_threads", value.coerceIn(1, 16)).apply()
 
+    val cacheRetryOptions = listOf(0, 1, 2, 3, 5, 10)
+    fun cacheRetryCount(context: Context): Int = prefs(context).getInt("cache_retry_count", 3).coerceIn(0, 10)
+    fun setCacheRetryCount(context: Context, value: Int) = prefs(context).edit().putInt("cache_retry_count", value.coerceIn(0, 10)).apply()
+
     /** 主题模式：0 跟随系统 / 1 深色 / 2 浅色。 */
     const val THEME_FOLLOW_SYSTEM = 0
     const val THEME_DARK = 1

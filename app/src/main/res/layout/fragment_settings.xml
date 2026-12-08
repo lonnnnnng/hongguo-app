@@ -225,6 +225,18 @@
             </LinearLayout>
             <View android:layout_width="match_parent" android:layout_height="1dp" android:layout_marginStart="14dp" android:background="@color/divider" />
 
+            <LinearLayout android:id="@+id/row_cache_retries" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:minHeight="52dp" android:paddingVertical="8dp" android:paddingHorizontal="14dp"
+                android:background="?attr/selectableItemBackground" android:gravity="center_vertical" android:orientation="horizontal">
+                <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+                    android:text="失败自动重试次数" android:textColor="@color/app_on_bg" android:textSize="13.5sp" />
+                <TextView android:id="@+id/cache_retries_value" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:textColor="@color/app_on_surface_variant" android:textSize="12sp" />
+                <ImageView android:layout_width="16dp" android:layout_height="16dp" android:layout_marginStart="4dp"
+                    android:contentDescription="@null" android:src="@drawable/ic_chevron_right" />
+            </LinearLayout>
+            <View android:layout_width="match_parent" android:layout_height="1dp" android:layout_marginStart="14dp" android:background="@color/divider" />
+
             <LinearLayout android:id="@+id/row_cache_background" android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:minHeight="52dp" android:paddingVertical="8dp" android:paddingHorizontal="14dp"
                 android:background="?attr/selectableItemBackground" android:gravity="center_vertical" android:orientation="horizontal">

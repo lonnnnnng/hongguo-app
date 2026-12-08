@@ -16,6 +16,7 @@ import com.duanju.player.core.*
 import com.duanju.player.core.nativeapi.NewApiClient
 import java.io.Closeable
 import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
 
 /** long: 单调度线程串行变更任务；下载完成/取消真正退出后才释放名额，避免暂停后继续突破并发上限。 */
@@ -32,6 +33,8 @@ class EpisodeCacheService : Service() {
     @Volatile private var commandGeneration=0L
     private var handledGeneration=0L
     private var handledStartId=0
+    private var retryWake:ScheduledFuture<*>?=null
+    internal var retryDelayMillis:(Int)->Long = { retry -> minOf(2_000L shl (retry-1).coerceIn(0,4),30_000L) }
     internal var loadDetail:(String,TaskCancellation)->DirectClient.SeriesDetail={ id,task -> NewApiClient.detail(id,task) }
     internal var download:(String,List<DirectClient.SeriesEpisode>,Int,TaskCancellation)->Unit = { id,episodes,number,task ->
         EpisodeCacheDownloader.download(applicationContext,id,episodes,number,task) { progress ->
@@ -70,6 +73,7 @@ class EpisodeCacheService : Service() {
                 PAUSE, STOP -> { store.pause(id,numbers); cancelMatching(id,numbers) }
                 RESUME -> store.resume(id,numbers)
                 RETRY -> store.resume(id,numbers,true)
+                RETRY_LIMIT -> Unit
                 DELETE -> if(id!=null) {
                     // long: 播放中的文件不删除；主动下载由本服务先取消并等其退出后清理。
                     val selected=store.selected(id,numbers)
@@ -98,7 +102,13 @@ class EpisodeCacheService : Service() {
     }
     private fun schedule() {
         if(destroyed) return
+        retryWake?.cancel(false); retryWake=null
         finishDeletes()
+        // long: 降低重试次数或关闭后，撤下尚未启动且超出新上限的补试，不中断已在下载的分集。
+        val retryLimit=AppSettings.cacheRetryCount(this)
+        store.episodes().filter { it.state==CacheState.QUEUED && it.retryAt>0 && it.retryCount>retryLimit }.forEach {
+            store.state(it.series,it.number,CacheState.FAILED,"自动重试已停止，可手动重试")
+        }
         val series=store.series()
         val loading=series.firstOrNull { it.catalog=="queued" && "catalog:${it.id}" !in active }
         if(loading!=null && active.keys.none { it.startsWith("catalog:") }) {
@@ -116,7 +126,8 @@ class EpisodeCacheService : Service() {
             }
         }
         val limit=AppSettings.downloadThreads(this)
-        val pending=store.episodes().filter { it.state==CacheState.QUEUED && it.key !in active }
+        val now=System.currentTimeMillis()
+        val pending=store.episodes().filter { it.state==CacheState.QUEUED && it.retryAt<=now && it.key !in active }
         for(ep in pending) {
             if(active.values.count { it.episode!=null }>=limit) break
             val task=TaskCancellation(); active[ep.key]=Active(ep,task)
@@ -138,13 +149,18 @@ class EpisodeCacheService : Service() {
                                     store.pause(); cancelMatching(null,null)
                                     store.state(ep.series,ep.number,CacheState.PAUSED,"空间不足，请清理后继续")
                                     showMessage("存储空间不足，缓存任务已暂停")
-                                } else store.state(ep.series,ep.number,CacheState.FAILED,"下载失败，请重试")
+                                } else store.fail(ep.series,ep.number,AppSettings.cacheRetryCount(this),System.currentTimeMillis(),retryDelayMillis(ep.retryCount+1))
                             }
                     }
                     schedule()
                 }
             }
         }
+        // long: 等待补试只预约调度器，不占用下载线程；暂停/删除会取消预约，继续受全局并发上限控制。
+        val nextRetry=store.episodes().filter { it.state==CacheState.QUEUED && it.retryAt>now }
+            .minOfOrNull { it.retryAt }
+        if(nextRetry!=null) retryWake=controller.schedule({ if(!destroyed) schedule() },
+            (nextRetry-System.currentTimeMillis()).coerceAtLeast(1),TimeUnit.MILLISECONDS)
         val unfinished=store.series().any { it.active }
         val busy=active.isNotEmpty() || unfinished
         main.post {
@@ -205,7 +221,11 @@ class EpisodeCacheService : Service() {
             else PendingIntent.getService(this,1,command,PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         return NotificationCompat.Builder(this,CHANNEL).setSmallIcon(R.drawable.ic_cache_download)
             .setContentTitle(when {active->"正在缓存剧集";paused->"缓存已暂停";series.any { it.hasTask }->"缓存任务待处理";else->"缓存已完成"})
-            .setContentText("已缓存 $count/$total 集" + if(active) " · ${VideoCache.formatSize(series.sumOf { it.speed })}/s" else " · 点击管理")
+            .setContentText("已缓存 $count/$total 集" + when {
+                series.any { it.label=="等待自动重试" } && series.none { s->s.episodes.any {it.running} } -> " · 等待自动重试"
+                active -> " · ${VideoCache.formatSize(series.sumOf { it.speed })}/s"
+                else -> " · 点击管理"
+            })
             .setContentIntent(open).setOnlyAlertOnce(true).setOngoing(active).setAutoCancel(!active)
             .setProgress(if(active) 1000 else 0,if(active) fraction else 0,active && total==0)
             .apply { if(active || paused) addAction(R.drawable.ic_cache_download,if(active) "全部暂停" else "全部继续",action) }.build()
@@ -219,12 +239,12 @@ class EpisodeCacheService : Service() {
         destroyed=true
         running=false
         // long: 不把系统回收误记为用户暂停；重新创建服务时恢复原有进行中状态。
-        controller.execute { active.values.forEach { it.task.cancel() }; workers.shutdown(); active.clear() }
+        controller.execute { retryWake?.cancel(false); retryWake=null; active.values.forEach { it.task.cancel() }; workers.shutdown(); active.clear() }
         main.removeCallbacksAndMessages(null); releasePower(); super.onDestroy()
     }
     companion object {
         // long: 服务重建仍串行排在旧服务取消之后，避免旧调度器覆盖恢复后的任务状态。
-        private val controller=Executors.newSingleThreadExecutor { Thread(it,"cache-coordinator").apply { isDaemon=true } }
+        private val controller=Executors.newSingleThreadScheduledExecutor { Thread(it,"cache-coordinator").apply { isDaemon=true } }
         @Volatile internal var running=false
             private set
         private const val CHANNEL="episode-cache"
@@ -235,6 +255,7 @@ class EpisodeCacheService : Service() {
         internal const val RETRY="cache.retry"
         internal const val DELETE="cache.delete"
         internal const val LIMIT="cache.limit"
+        internal const val RETRY_LIMIT="cache.retry_limit"
         private val summaries=LinkedHashMap<String,CacheProgress>()
         private val observers=LinkedHashSet<(CacheProgress)->Unit>()
         internal fun state(id:String)=summaries[id]

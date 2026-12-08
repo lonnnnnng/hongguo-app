@@ -49,4 +49,32 @@ class CacheStoreTest {
         assertEquals(CacheState.PAUSED,store.episodes("99").first().state)
         assertEquals("缓存文件已被清理",store.episodes("99").first().error)
     }
+
+    @Test fun oldDatabaseUpgradesWithoutLosingPausedTasksAndRetryBudgetPersists() {
+        val file=app.getDatabasePath("cache-manager.db")
+        file.parentFile!!.mkdirs()
+        android.database.sqlite.SQLiteDatabase.openOrCreateDatabase(file,null).use { db ->
+            db.execSQL("CREATE TABLE series (id TEXT PRIMARY KEY,title TEXT NOT NULL,cover TEXT NOT NULL DEFAULT '',count INTEGER NOT NULL DEFAULT 0,catalog TEXT NOT NULL DEFAULT 'ready',error TEXT NOT NULL DEFAULT '',created INTEGER NOT NULL)")
+            db.execSQL("CREATE TABLE episode (series TEXT NOT NULL,number INTEGER NOT NULL,video TEXT NOT NULL DEFAULT '',state TEXT NOT NULL,manual INTEGER NOT NULL DEFAULT 0,bytes INTEGER NOT NULL DEFAULT 0,total INTEGER NOT NULL DEFAULT 0,size INTEGER NOT NULL DEFAULT 0,quality INTEGER NOT NULL DEFAULT 0,speed INTEGER NOT NULL DEFAULT 0,error TEXT NOT NULL DEFAULT '',PRIMARY KEY(series,number))")
+            db.execSQL("INSERT INTO series(id,title,count,created) VALUES('upgrade','升级测试',1,1)")
+            db.execSQL("INSERT INTO episode(series,number,video,state,manual,bytes,total) VALUES('upgrade',1,'video','PAUSED',1,123,999)")
+            db.version=1
+        }
+        val store=CacheStore.get(app)
+        val old=store.episodes("upgrade").single()
+        assertEquals(CacheState.PAUSED,old.state);assertEquals(123L,old.bytes);assertEquals(999L,old.total);assertEquals("video",old.video)
+        assertEquals(0,old.retryCount);assertEquals(0L,old.retryAt)
+        store.resume("upgrade");store.state("upgrade",1,CacheState.PREPARING)
+        store.fail("upgrade",1,3,1000,2000)
+        store.close();store.recover()
+        val waiting=store.episodes("upgrade").single()
+        assertEquals(CacheState.QUEUED,waiting.state);assertEquals(1,waiting.retryCount);assertEquals(3000L,waiting.retryAt)
+        store.pause("upgrade");store.resume("upgrade")
+        assertEquals(1,store.episodes("upgrade").single().retryCount)
+        store.state("upgrade",1,CacheState.PREPARING);store.fail("upgrade",1,1,4000,2000)
+        assertEquals(CacheState.FAILED,store.episodes("upgrade").single().state)
+        store.resume("upgrade",failedOnly=true)
+        assertEquals(0,store.episodes("upgrade").single().retryCount)
+        assertEquals(CacheState.QUEUED,store.episodes("upgrade").single().state)
+    }
 }
