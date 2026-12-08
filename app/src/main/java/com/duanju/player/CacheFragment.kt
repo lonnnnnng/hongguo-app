@@ -14,6 +14,10 @@ import com.duanju.player.cache.*
 import com.duanju.player.core.VideoCache
 import com.duanju.player.playback.EpisodeCacheService
 import com.google.android.material.button.MaterialButton
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
 import java.util.concurrent.Executors
 
 /** long: 一部剧一张卡片，操作始终作用于整部剧；保留本地读取、续传和播放保护。 */
@@ -137,30 +141,34 @@ class CacheFragment : Fragment() {
             .show()
     }
 
-    @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
-    private fun play(series: CacheSeries) {
-        val cached = series.episodes.filter { it.state == CacheState.DONE }.sortedBy { it.number }
+    private fun openDetail(series: CacheSeries) {
         val history = HistoryStore.list(requireContext()).firstOrNull { it.id.substringAfter(':') == series.id }
-        val resume = cached.firstOrNull { it.number == history?.episode }
-        val episode = resume ?: cached.firstOrNull() ?: return
-        // long: 命中本地历史的缓存集时交给播放器恢复进度；其余情况从首个已有缓存起播。
-        startActivity(Intent(requireContext(), PlayerActivity::class.java)
-            .putExtra("dramaId", if (resume != null) history!!.id else series.id)
+        // long: 卡片统一进入详情，由用户继续观看或选集；沿用历史入口恢复进度，不再直接起播。
+        startActivity(Intent(requireContext(), DetailActivity::class.java)
+            .putExtra("dramaId", history?.id ?: series.id)
+            .putExtra("fromHistory", history != null)
             .putExtra("title", series.title).putExtra("cover", series.cover)
-            .putExtra("episodes", maxOf(series.count, cached.maxOf { it.number }))
-            .putExtra("startEpisode", if (resume != null) 0 else episode.number)
+            .putExtra("episodes", maxOf(series.count, series.episodes.maxOfOrNull { it.number } ?: 0))
             .putExtra(TvMode.EXTRA, TvMode.enabled(requireActivity(), requireActivity().intent)))
     }
 
     private enum class Action(val label: String) {
-        PAUSE("暂停"), RESUME("继续"), RETRY("重试"), PLAY("播放"), DELETING("正在删除")
+        PAUSE("暂停"), RESUME("继续"), RETRY("重试"), COMPLETE(""), DELETING("正在删除")
     }
     private fun action(series: CacheSeries): Action = when {
         series.catalog == "deleting" || series.episodes.any { it.state == CacheState.DELETING } -> Action.DELETING
         series.active -> Action.PAUSE
         series.catalog == "paused" || series.episodes.any { it.state == CacheState.PAUSED } -> Action.RESUME
         series.catalog == "failed" || series.episodes.any { it.state == CacheState.FAILED } -> Action.RETRY
-        else -> Action.PLAY
+        else -> Action.COMPLETE
+    }
+
+    private fun cachedTime(timestamp: Long): String {
+        if (timestamp <= 0) return "缓存时间未知"
+        val year = Calendar.getInstance().get(Calendar.YEAR)
+        val cachedYear = Calendar.getInstance().apply { timeInMillis = timestamp }.get(Calendar.YEAR)
+        val format = if (year == cachedYear) "MM-dd HH:mm" else "yyyy-MM-dd HH:mm"
+        return "缓存于 ${SimpleDateFormat(format, Locale.getDefault()).format(Date(timestamp))}"
     }
 
     private inner class CacheAdapter : RecyclerView.Adapter<CacheHolder>() {
@@ -190,31 +198,34 @@ class CacheFragment : Fragment() {
         private val cover = view.findViewById<ImageView>(R.id.cache_cover)
         private val progress = view.findViewById<ProgressBar>(R.id.cache_progress)
         private val primary = view.findViewById<MaterialButton>(R.id.cache_primary)
-        private val remove = view.findViewById<MaterialButton>(R.id.cache_remove)
+        private val remove = view.findViewById<ImageButton>(R.id.cache_remove)
         fun bind(series: CacheSeries) {
             if (cover.tag != series.cover) { cover.tag = series.cover; BitmapLoader.load(series.cover, cover) }
             name.text = series.title
             info.text = "已缓存 ${series.complete}/${maxOf(series.count, series.episodes.size)} 集 · ${VideoCache.formatSize(series.bytes)}"
             val current = action(series)
             val error = series.error.ifBlank { series.episodes.firstOrNull { it.error.isNotBlank() }?.error.orEmpty() }
-            status.text = (if (current == Action.DELETING) "正在删除" else series.label) +
+            status.text = (when (current) {
+                Action.DELETING -> "正在删除"
+                Action.COMPLETE -> cachedTime(series.lastCachedAt)
+                else -> series.label
+            }) +
                 (if (series.active && series.speed > 0) " · ${VideoCache.formatSize(series.speed)}/s" else "")
             errorText.text = error
             errorText.visibility = if (error.isBlank()) View.GONE else View.VISIBLE
             progress.visibility = if (series.hasTask) View.VISIBLE else View.GONE
             progress.isIndeterminate = series.catalog in listOf("queued", "loading") && series.episodes.isEmpty()
             progress.progress = (series.fraction * 1000).toInt()
+            itemView.setOnClickListener { openDetail(series) }
             primary.text = current.label
-            primary.isEnabled = current != Action.DELETING && (current != Action.PLAY || series.complete > 0)
-            primary.alpha = if (primary.isEnabled) 1f else 0.5f
+            primary.visibility = if (current in listOf(Action.COMPLETE, Action.DELETING)) View.GONE else View.VISIBLE
             primary.contentDescription = "${current.label}《${series.title}》"
             primary.setOnClickListener {
                 when (current) {
                     Action.PAUSE -> command(EpisodeCacheService.PAUSE, series)
                     Action.RESUME -> command(EpisodeCacheService.RESUME, series)
                     Action.RETRY -> command(EpisodeCacheService.RETRY, series)
-                    Action.PLAY -> play(series)
-                    Action.DELETING -> Unit
+                    Action.COMPLETE, Action.DELETING -> Unit
                 }
             }
             remove.isEnabled = current != Action.DELETING

@@ -24,7 +24,7 @@ internal data class CacheEpisode(
 }
 internal data class CacheSeries(
     val id: String, val title: String, val cover: String, val count: Int,
-    val catalog: String, val error: String, val episodes: List<CacheEpisode>
+    val catalog: String, val error: String, val episodes: List<CacheEpisode>, val lastCachedAt: Long = 0
 ) {
     val complete get() = episodes.count { it.state == CacheState.DONE }
     val hasTask get() = catalog != "ready" || episodes.any { it.manual && it.state != CacheState.DONE }
@@ -167,11 +167,14 @@ internal class CacheStore private constructor(context: Context) : SQLiteOpenHelp
     @Synchronized fun scan(): CacheSnapshot = transaction {
         val history = HistoryStore.list(app).associateBy { it.id.substringAfter(':') }
         val directory = VideoCache.dir(app)
+        val completedAt = mutableMapOf<String, Long>()
         val pattern = Regex("^([A-Za-z0-9_-]+)_([0-9]+)\\.mp4$")
         directory.listFiles().orEmpty().forEach { file ->
             val match=pattern.matchEntire(file.name) ?: return@forEach
             if (!VideoCache.isComplete(file)) return@forEach
             val id=match.groupValues[1]; val episode=match.groupValues[2].toIntOrNull() ?: return@forEach
+            // long: 完成时间取现有成品中最新的修改时间；扫描、播放和重试不刷新它，旧缓存也可显示原时间。
+            completedAt[id] = maxOf(completedAt[id] ?: 0, file.lastModified())
             val h=history[id]
             remember(id,h?.title.orEmpty(),h?.cover.orEmpty(),h?.episodes ?: 0)
             val meta=CacheMeta.get(app,file)
@@ -193,7 +196,8 @@ internal class CacheStore private constructor(context: Context) : SQLiteOpenHelp
         episodes().filter { it.state == CacheState.DONE }.forEach {
             VideoCache.deleteManaged(com.duanju.player.playback.EpisodeCacheDownloader.partial(app,it.series,it.number))
         }
-        CacheSnapshot(series().filter { it.episodes.isNotEmpty() || it.catalog != "ready" },VideoCache.sizeBytes(app),directory.usableSpace)
+        CacheSnapshot(series().filter { it.episodes.isNotEmpty() || it.catalog != "ready" }
+            .map { it.copy(lastCachedAt = completedAt[it.id] ?: 0) },VideoCache.sizeBytes(app),directory.usableSpace)
     }
     private fun <T> transaction(block: () -> T): T {
         val db=writableDatabase

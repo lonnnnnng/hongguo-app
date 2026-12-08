@@ -77,4 +77,24 @@ class CacheStoreTest {
         assertEquals(0,store.episodes("upgrade").single().retryCount)
         assertEquals(CacheState.QUEUED,store.episodes("upgrade").single().state)
     }
+
+    @Test fun lastCachedTimeUsesNewestCompletedFileAndDoesNotChangeOnScanOrRetry() {
+        val store=CacheStore.get(app)
+        val older=1_790_000_000_000L;val newer=older+60_000
+        store.file("time",2).writeText("older complete")
+        assertTrue(store.file("time",2).setLastModified(older))
+        store.file("time",1).writeText("newest complete")
+        assertTrue(store.file("time",1).setLastModified(newer))
+        val imported=store.scan().series.single()
+        assertEquals(newer,imported.lastCachedAt)
+        store.accept(detail("time"));store.scan()
+        store.state("time",3,CacheState.PREPARING)
+        store.fail("time",3,3,System.currentTimeMillis(),2000)
+        assertEquals(newer,store.scan().series.single().lastCachedAt)
+        store.close();store.recover()
+        assertEquals(newer,store.scan().series.single().lastCachedAt)
+        store.file("time",3).writeText("new complete")
+        assertTrue(store.file("time",3).setLastModified(newer+60_000))
+        assertEquals(newer+60_000,store.scan().series.single().lastCachedAt)
+    }
 }
