@@ -656,6 +656,7 @@ class PlayerActivity : AppCompatActivity() {
             renderGroups(selectedEpisode)
             groupScroll.visibility = if (!showingRelated && episodes > EpisodeGroups.SIZE) View.VISIBLE else View.GONE
             updateEpisodeButtons()
+            renderStatus()
             saveProgress()
         }
         updateRelatedTab()
@@ -1781,9 +1782,9 @@ class PlayerActivity : AppCompatActivity() {
      * 起播后展示播放进度，这样"有没有缓存、卡在哪一步"一眼可见。
      */
     private fun firstLine(): String {
-        failureMessage?.let { return "当前第${selectedEpisode}集 · $it" }
-        continuationNote?.let { return "当前第${selectedEpisode}集 · $it" }
-        val text = StringBuilder("当前第${selectedEpisode}集")
+        val episodeLabel = "第${selectedEpisode}/${episodes}集"
+        (failureMessage ?: continuationNote)?.let { return "$episodeLabel · $it" }
+        val text = StringBuilder(episodeLabel)
         if (mediaQuality > 0) text.append(" · ${mediaQuality}p")
         if (playingBytes > 0L) text.append(" · ${VideoCache.formatSize(playingBytes)}")
         if (stageReady) {
@@ -1852,7 +1853,7 @@ class PlayerActivity : AppCompatActivity() {
             prefetchTarget > 0 -> "下一集预取中" + qualitySuffix() + "…"
             prefetchReadyEpisode > 0 -> {
                 val quality = if (prefetchQuality > 0) prefetchQuality else (nextCached?.first ?: 0)
-                "下一集已预载" + (if (quality > 0) " · ${quality}p" else "") +
+                "第${prefetchReadyEpisode}集已预载" + (if (quality > 0) " · ${quality}p" else "") +
                     " · ${VideoCache.formatSize(prefetchReadyBytes)}" +
                     // 命中磁盘缓存时没有下载耗时，别显示"耗时-"
                     if (prefetchElapsedMs > 0L) " · 耗时${formatElapsed(prefetchElapsedMs)}" else " · 已缓存"

@@ -79,6 +79,28 @@ class PlaybackRecoveryRegressionTest {
             .apply { isAccessible = true }.invoke(activity, episode, 0L)
         finish(activity)
     }
+    @Test fun statusShowsRefreshedTotalAndPreloadedEpisodeUntilSwitching() {
+        val host = player(20)
+        val activity = host.get()
+        try {
+            host.setup()
+            playEpisode(activity, 8)
+            val status = activity.findViewById<TextView>(R.id.status)
+            assertTrue(status.text.startsWith("第8/20集"))
+            field(activity, "prefetchReadyEpisode", 9)
+            field(activity, "prefetchQuality", 1080)
+            activity.applyCatalog(detail(60))
+            val lines = status.text.lines()
+            assertTrue(lines.first().startsWith("第8/60集"))
+            assertTrue(lines[1].startsWith("第9集已预载 · 1080p"))
+            playEpisode(activity, 60)
+            assertTrue(status.text.startsWith("第60/60集"))
+            assertFalse(status.text.contains("已预载"))
+        } finally {
+            host.pause().stop().destroy()
+        }
+    }
+
     @Test fun singleSeasonHidesRelatedTabOnPlayer() {
         val host = Robolectric.buildActivity(PlayerActivity::class.java,
             Intent(RuntimeEnvironment.getApplication(), PlayerActivity::class.java)
