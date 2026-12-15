@@ -4,6 +4,7 @@ import android.app.Activity
 import android.app.AppOpsManager
 import android.app.PictureInPictureParams
 import android.content.Intent
+import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Looper
@@ -81,6 +82,27 @@ class PlaybackPipTest {
         if(Build.VERSION.SDK_INT>=31) {assertTrue(shadow.params!!.isAutoEnterEnabled);shadow.pip=true} else assertEquals(1,shadow.entries)
         activity.onPictureInPictureModeChanged(true,activity.resources.configuration)
         return shadow
+    }
+    @Test fun phoneStaysPortraitThroughFullscreenAndPipRoundTrip() {
+        val host = host()
+        val activity = host.get()
+        try {
+            assertEquals(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT, activity.requestedOrientation)
+            activity.findViewById<View>(R.id.custom_fullscreen).performClick()
+            assertEquals(View.GONE, activity.findViewById<View>(R.id.episode_panel).visibility)
+            assertEquals(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT, activity.requestedOrientation)
+            val shadow = enter(activity)
+            host.pause()
+            shadow.pip = false
+            activity.onPictureInPictureModeChanged(false, activity.resources.configuration)
+            host.resume()
+            assertEquals(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT, activity.requestedOrientation)
+            activity.onBackPressedDispatcher.onBackPressed()
+            assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.episode_panel).visibility)
+            assertEquals(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT, activity.requestedOrientation)
+        } finally {
+            host.pause().stop().destroy()
+        }
     }
     @Test fun leaveKeepsPlaybackAndExpandRestoresSameSessionAndPosition() {
         val host=host();val activity=host.get();val player=engine(activity)

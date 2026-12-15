@@ -1,6 +1,5 @@
 package com.duanju.player
 
-import android.content.pm.ActivityInfo
 import android.os.Bundle
 import android.os.SystemClock
 import android.os.Handler
@@ -160,9 +159,6 @@ class PlayerActivity : AppCompatActivity() {
     /** 进度落库节流计数。 */
     private var saveTick = 0
 
-    private var videoWidth = 0
-    private var videoHeight = 0
-    private var videoRotation = 0
     // 当前生效的画面宽高比（高/宽）。切集时先用该剧上次记录的比例占位，
     // 避免容器先按上一集的横屏比例布局、拿到真实尺寸后又跳一下（闪一下）。
     private var aspectRatio = 2f   // 未知时按竖屏短剧处理：高度取半屏（与重构前行为一致）
@@ -243,7 +239,7 @@ class PlayerActivity : AppCompatActivity() {
         television = TvMode.enabled(this, intent)
         if (television) delegate.localNightMode = androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_YES
         super.onCreate(savedInstanceState)
-        if (television) requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+        requestedOrientation = TvMode.screenOrientation(television)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         dramaId = intent.getStringExtra("dramaId") ?: ""
         title = intent.getStringExtra("title") ?: "短剧"
@@ -377,13 +373,10 @@ class PlayerActivity : AppCompatActivity() {
             }
 
             override fun onVideoSizeChanged(videoSize: VideoSize) {
-                videoWidth = videoSize.width
-                videoHeight = videoSize.height
-                videoRotation = videoSize.unappliedRotationDegrees
                 val displaySize = CachedVideoSize.displaySize(
-                    videoWidth,
-                    videoHeight,
-                    videoRotation,
+                    videoSize.width,
+                    videoSize.height,
+                    videoSize.unappliedRotationDegrees,
                     videoSize.pixelWidthHeightRatio
                 )
                 if (displaySize != null) {
@@ -392,7 +385,6 @@ class PlayerActivity : AppCompatActivity() {
                 }
                 applyVideoAspect()
                 pictureInPicture?.update()
-                if (fullscreen && videoWidth > 0 && videoHeight > 0) syncFullscreenOrientation()
             }
         })
 
@@ -613,9 +605,10 @@ class PlayerActivity : AppCompatActivity() {
         val padding = initialPadding ?: intArrayOf(0,0,0,0)
         if(inPip || fullscreen) root.setPadding(0,0,0,0) else root.setPadding(padding[0],padding[1],padding[2],padding[3])
         WindowCompat.setDecorFitsSystemWindows(window,!inPip && !fullscreen)
-        if(!inPip) {
-            if(fullscreen) { syncFullscreenOrientation();WindowCompat.getInsetsController(window,window.decorView).hide(WindowInsetsCompat.Type.systemBars()) }
-            else WindowCompat.getInsetsController(window,window.decorView).show(WindowInsetsCompat.Type.systemBars())
+        if (!inPip) {
+            val controller = WindowCompat.getInsetsController(window, window.decorView)
+            if (fullscreen) controller.hide(WindowInsetsCompat.Type.systemBars())
+            else controller.show(WindowInsetsCompat.Type.systemBars())
         }
         applyVideoAspect()
         ViewCompat.requestApplyInsets(root)
@@ -974,7 +967,6 @@ class PlayerActivity : AppCompatActivity() {
         if (fullscreen) {
             root.setPadding(0, 0, 0, 0)
             WindowCompat.setDecorFitsSystemWindows(window, false)
-            syncFullscreenOrientation()
             WindowCompat.getInsetsController(window, window.decorView).apply {
                 hide(WindowInsetsCompat.Type.systemBars())
                 systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
@@ -990,7 +982,6 @@ class PlayerActivity : AppCompatActivity() {
                 root.setPadding(0, 0, 0, 0)
             }
             WindowCompat.setDecorFitsSystemWindows(window, true)
-            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
             WindowCompat.getInsetsController(window, window.decorView).show(WindowInsetsCompat.Type.systemBars())
         }
         fullscreenButton.setImageResource(if (fullscreen) R.drawable.ic_fullscreen_exit else R.drawable.ic_fullscreen_enter)
@@ -998,7 +989,7 @@ class PlayerActivity : AppCompatActivity() {
         ViewCompat.requestApplyInsets(root)
         applyVideoAspect()
         if (!fullscreen) {
-            // 退出全屏后旋转/insets 恢复需要多轮布局才能稳定；只算一次拿到的 root.height
+            // 退出全屏后 insets 恢复需要多轮布局才能稳定；只算一次拿到的 root.height
             // 仍是中间态（复现为播放器高度 1029/399px、画面两侧露底色）。改为每次布局
             // 都重算：高度与上次相同时不再触发 requestLayout，视图树稳定后自然收敛。
             // 注意：ViewTreeObserver 在布局合并时会换实例导致监听失效，
@@ -1010,30 +1001,6 @@ class PlayerActivity : AppCompatActivity() {
                 root.addOnLayoutChangeListener(aspectLayoutListener)
             }
         }
-    }
-
-    private fun syncFullscreenOrientation() {
-        if (television || pipUi) return
-        val orientation = if (isLandscapeVideo()) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-        if (requestedOrientation != orientation) requestedOrientation = orientation
-    }
-
-    private fun isLandscapeVideo(): Boolean {
-        var width = videoWidth
-        var height = videoHeight
-        var rotation = videoRotation
-        if (width <= 0 || height <= 0) {
-            val size = player.videoSize
-            width = size.width
-            height = size.height
-            rotation = size.unappliedRotationDegrees
-        }
-        if (rotation % 180 != 0) {
-            val swap = width
-            width = height
-            height = swap
-        }
-        return width > height
     }
 
     private fun updateFullscreenEpisode() {
@@ -1641,9 +1608,6 @@ class PlayerActivity : AppCompatActivity() {
         cacheRecoveryAttempts.clear()
         decoderRecoveryAttempts.clear()
         resetPrefetchProgress()
-        videoWidth = 0
-        videoHeight = 0
-        videoRotation = 0
         aspectRatio = rememberedAspectRatio() ?: 2f
         applyVideoAspect()
         intent.putExtra("dramaId", dramaId).putExtra("title", title).putExtra("cover", cover)

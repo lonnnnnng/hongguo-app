@@ -1,6 +1,7 @@
 package com.duanju.player
 
 import android.content.Intent
+import android.content.pm.ActivityInfo
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.os.Looper
@@ -72,6 +73,7 @@ class CacheManagerUiTest {
         fixture("other", CacheState.PAUSED)
         val host = Robolectric.buildActivity(CacheActivity::class.java).setup(); val activity = host.get()
         try {
+            assertEquals(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT, activity.requestedOrientation)
             val list = activity.findViewById<RecyclerView>(R.id.cache_list)
             await { list.adapter!!.itemCount == 2 }; layout(activity, "overview-light")
             val texts = views(activity.findViewById(android.R.id.content)).filterIsInstance<TextView>().map { it.text.toString() }

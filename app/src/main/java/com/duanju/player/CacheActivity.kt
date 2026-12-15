@@ -8,8 +8,10 @@ import androidx.appcompat.app.AppCompatActivity
 
 class CacheActivity:AppCompatActivity() {
     override fun onCreate(savedInstanceState:Bundle?) {
-        if(TvMode.enabled(this,intent)) delegate.localNightMode=androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_YES
+        val television = TvMode.enabled(this, intent)
+        if (television) delegate.localNightMode = androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_YES
         super.onCreate(savedInstanceState)
+        requestedOrientation = TvMode.screenOrientation(television)
         setContentView(FrameLayout(this).apply { id=R.id.cache_container; fitsSystemWindows=true })
         if(savedInstanceState==null) supportFragmentManager.beginTransaction().replace(R.id.cache_container,CacheFragment().apply {
             arguments=Bundle().apply { putString("series",intent.getStringExtra("series")); putBoolean("standalone",true) }
