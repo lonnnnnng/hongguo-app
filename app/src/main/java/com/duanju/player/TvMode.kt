@@ -17,7 +17,7 @@ object TvMode {
             context.resources.configuration.uiMode and Configuration.UI_MODE_TYPE_MASK == Configuration.UI_MODE_TYPE_TELEVISION
     fun enabled(context: Context, intent: Intent): Boolean = intent.getBooleanExtra(EXTRA, false) || isTelevision(context)
 
-    // long: 手机和电视共用的页面只按入口确定方向，全屏和视频尺寸变化都不触发转屏。
+    // long: 共用页面按入口设置初始方向，手机播放器全屏时的横屏切换由播放器单独控制。
     fun screenOrientation(television: Boolean): Int =
         if (television) ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
 

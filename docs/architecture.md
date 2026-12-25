@@ -1,6 +1,6 @@
 # 技术架构
 
-更新：2026-12-15。当前版本 `0.1.71` / versionCode `57`。接口细节见 [接口与签名](api.md)，媒体链路深入说明见 [媒体链路](playback-media-pipeline.md)。
+更新：2026-12-25。当前版本 `0.1.72` / versionCode `58`。接口细节见 [接口与签名](api.md)，媒体链路深入说明见 [媒体链路](playback-media-pipeline.md)。
 
 ## 技术栈
 

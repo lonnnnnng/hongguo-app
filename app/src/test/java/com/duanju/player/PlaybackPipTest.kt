@@ -83,20 +83,21 @@ class PlaybackPipTest {
         activity.onPictureInPictureModeChanged(true,activity.resources.configuration)
         return shadow
     }
-    @Test fun phoneStaysPortraitThroughFullscreenAndPipRoundTrip() {
+    @Test fun phoneUsesLandscapeFullscreenButPortraitPipRoundTrip() {
         val host = host()
         val activity = host.get()
         try {
             assertEquals(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT, activity.requestedOrientation)
             activity.findViewById<View>(R.id.custom_fullscreen).performClick()
             assertEquals(View.GONE, activity.findViewById<View>(R.id.episode_panel).visibility)
-            assertEquals(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT, activity.requestedOrientation)
+            assertEquals(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE, activity.requestedOrientation)
             val shadow = enter(activity)
+            assertEquals(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT, activity.requestedOrientation)
             host.pause()
             shadow.pip = false
             activity.onPictureInPictureModeChanged(false, activity.resources.configuration)
             host.resume()
-            assertEquals(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT, activity.requestedOrientation)
+            assertEquals(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE, activity.requestedOrientation)
             activity.onBackPressedDispatcher.onBackPressed()
             assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.episode_panel).visibility)
             assertEquals(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT, activity.requestedOrientation)

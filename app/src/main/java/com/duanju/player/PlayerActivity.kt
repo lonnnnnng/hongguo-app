@@ -4,6 +4,7 @@ import android.os.Bundle
 import android.os.SystemClock
 import android.os.Handler
 import android.os.Looper
+import android.content.pm.ActivityInfo
 import android.view.View
 import android.view.ViewGroup
 import android.view.KeyEvent
@@ -593,6 +594,9 @@ class PlayerActivity : AppCompatActivity() {
     /** long: 只改变布局，不重建 ExoPlayer；系统全屏恢复时继续当前集、位置、倍速和暂停意图。 */
     private fun renderPip(inPip:Boolean) {
         pipUi = inPip
+        // 手机普通页面和系统小窗保持竖屏。全屏播放恢复横屏传感器模式，
+        // 这样进入小窗时不会跟着设备旋转，点系统全屏按钮返回后仍能自动横屏。
+        syncPlaybackOrientation()
         if(!::playerView.isInitialized) return
         playerView.useController = !inPip
         if(inPip) playerView.hideController()
@@ -957,6 +961,7 @@ class PlayerActivity : AppCompatActivity() {
     private fun toggleFullscreen() {
         if (television) { showTelevisionPanel(!televisionPanel); return }
         fullscreen = !fullscreen
+        syncPlaybackOrientation()
         topBar.visibility = if (fullscreen) View.GONE else View.VISIBLE
         header.visibility = if (fullscreen) View.GONE else View.VISIBLE
         episodePanel.visibility = if (fullscreen) View.GONE else View.VISIBLE
@@ -1002,6 +1007,20 @@ class PlayerActivity : AppCompatActivity() {
                 root.addOnLayoutChangeListener(aspectLayoutListener)
             }
         }
+    }
+
+    /**
+     * 手机普通播放页和画中画固定竖屏。手机全屏播放锁定为横屏传感器模式，
+     * 允许用户横向握持时自动转到对应的横屏方向。电视入口由 TvMode 单独控制。
+     */
+    private fun syncPlaybackOrientation() {
+        if (television) return
+        val orientation = if (fullscreen && !pipUi) {
+            ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        } else {
+            ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        }
+        if (requestedOrientation != orientation) requestedOrientation = orientation
     }
 
     private fun updateFullscreenEpisode() {
