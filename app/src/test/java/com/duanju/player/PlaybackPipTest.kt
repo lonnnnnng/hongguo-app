@@ -83,10 +83,13 @@ class PlaybackPipTest {
         activity.onPictureInPictureModeChanged(true,activity.resources.configuration)
         return shadow
     }
-    @Test fun phoneUsesLandscapeFullscreenButPortraitPipRoundTrip() {
+    @Test fun landscapeVideoUsesLandscapeFullscreenButPortraitPipRoundTrip() {
         val host = host()
         val activity = host.get()
         try {
+            setField(activity, "videoWidth", 1920)
+            setField(activity, "videoHeight", 1080)
+            setField(activity, "videoPixelRatio", 1f)
             assertEquals(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT, activity.requestedOrientation)
             activity.findViewById<View>(R.id.custom_fullscreen).performClick()
             assertEquals(View.GONE, activity.findViewById<View>(R.id.episode_panel).visibility)
@@ -100,6 +103,21 @@ class PlaybackPipTest {
             assertEquals(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE, activity.requestedOrientation)
             activity.onBackPressedDispatcher.onBackPressed()
             assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.episode_panel).visibility)
+            assertEquals(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT, activity.requestedOrientation)
+        } finally {
+            host.pause().stop().destroy()
+        }
+    }
+    @Test fun portraitVideoStaysPortraitInFullscreen() {
+        val host = host()
+        val activity = host.get()
+        try {
+            setField(activity, "videoWidth", 1080)
+            setField(activity, "videoHeight", 1920)
+            setField(activity, "videoPixelRatio", 1f)
+            activity.findViewById<View>(R.id.custom_fullscreen).performClick()
+            assertEquals(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT, activity.requestedOrientation)
+            activity.onBackPressedDispatcher.onBackPressed()
             assertEquals(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT, activity.requestedOrientation)
         } finally {
             host.pause().stop().destroy()

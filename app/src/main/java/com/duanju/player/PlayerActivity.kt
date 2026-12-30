@@ -160,6 +160,12 @@ class PlayerActivity : AppCompatActivity() {
     /** 进度落库节流计数。 */
     private var saveTick = 0
 
+    // 当前视频原始尺寸。全屏时按展示尺寸决定横竖屏，普通页面和小窗仍固定竖屏。
+    private var videoWidth = 0
+    private var videoHeight = 0
+    private var videoRotation = 0
+    private var videoPixelRatio = 1f
+
     // 当前生效的画面宽高比（高/宽）。切集时先用该剧上次记录的比例占位，
     // 避免容器先按上一集的横屏比例布局、拿到真实尺寸后又跳一下（闪一下）。
     private var aspectRatio = 2f   // 未知时按竖屏短剧处理：高度取半屏（与重构前行为一致）
@@ -374,11 +380,15 @@ class PlayerActivity : AppCompatActivity() {
             }
 
             override fun onVideoSizeChanged(videoSize: VideoSize) {
+                videoWidth = videoSize.width
+                videoHeight = videoSize.height
+                videoRotation = videoSize.unappliedRotationDegrees
+                videoPixelRatio = videoSize.pixelWidthHeightRatio
                 val displaySize = CachedVideoSize.displaySize(
-                    videoSize.width,
-                    videoSize.height,
-                    videoSize.unappliedRotationDegrees,
-                    videoSize.pixelWidthHeightRatio
+                    videoWidth,
+                    videoHeight,
+                    videoRotation,
+                    videoPixelRatio
                 )
                 if (displaySize != null) {
                     aspectRatio = displaySize.second.toFloat() / displaySize.first
@@ -386,6 +396,7 @@ class PlayerActivity : AppCompatActivity() {
                 }
                 applyVideoAspect()
                 pictureInPicture?.update()
+                if (fullscreen && !pipUi) syncPlaybackOrientation()
             }
         })
 
@@ -1009,18 +1020,28 @@ class PlayerActivity : AppCompatActivity() {
         }
     }
 
-    /**
-     * 手机普通播放页和画中画固定竖屏。手机全屏播放锁定为横屏传感器模式，
-     * 允许用户横向握持时自动转到对应的横屏方向。电视入口由 TvMode 单独控制。
-     */
+    /** 手机普通播放页和画中画固定竖屏，全屏按视频展示尺寸决定横竖屏。 */
     private fun syncPlaybackOrientation() {
         if (television) return
-        val orientation = if (fullscreen && !pipUi) {
+        val orientation = if (fullscreen && !pipUi && isLandscapeVideo()) {
             ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         } else {
             ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
         }
         if (requestedOrientation != orientation) requestedOrientation = orientation
+    }
+
+    /**
+     * 根据播放器报告的展示尺寸判断方向。旋转元数据和非方形像素需要先纳入展示尺寸，
+     * 否则竖屏视频可能被误判成横屏，或者横屏视频在全屏时仍停留在竖屏。
+     */
+    private fun isLandscapeVideo(): Boolean {
+        val displaySize = CachedVideoSize.displaySize(videoWidth, videoHeight, videoRotation, videoPixelRatio)
+            ?: player.videoSize.let { size ->
+                CachedVideoSize.displaySize(size.width, size.height, size.unappliedRotationDegrees, size.pixelWidthHeightRatio)
+            }
+        if (displaySize != null) return displaySize.first > displaySize.second
+        return aspectRatio < 1f
     }
 
     private fun updateFullscreenEpisode() {
@@ -1629,6 +1650,10 @@ class PlayerActivity : AppCompatActivity() {
         decoderRecoveryAttempts.clear()
         resetPrefetchProgress()
         aspectRatio = rememberedAspectRatio() ?: 2f
+        videoWidth = 0
+        videoHeight = 0
+        videoRotation = 0
+        videoPixelRatio = 1f
         applyVideoAspect()
         intent.putExtra("dramaId", dramaId).putExtra("title", title).putExtra("cover", cover)
             .putExtra("episodes", episodes).putExtra("startEpisode", 1)
